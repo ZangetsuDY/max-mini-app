@@ -636,7 +636,7 @@
     switch (path) {
       case "heartbeat": return [200, { ok: true }];
       case "system": return [200, systemState()];
-      case "outages": return [200, outagesPayload(params)];
+      case "outages": return params.get("archive") === "1" ? outageHistoryPayload(params) : [200, outagesPayload(params)];
       case "dispatcher": return [200, dispatcherPayload(params)];
       case "executive-monitoring": return [200, executivePayload(params)];
       case "requests-details": return [200, requestsDetailsPayload(params)];

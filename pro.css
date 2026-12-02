@@ -6559,45 +6559,118 @@ html body #woExportButton.is-loading {
   .prepared-wo-controls > button { width: 100%; }
 }
 
-.outage-history-entry, .outage-history-dialog header, #outageHistoryPages {
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+/* Архив в панели активных отключений */
+#monitoringView > .view-toolbar { flex-wrap: wrap; gap: .75rem; }
+#monitoringView > .view-toolbar .toolbar-status { margin-left: auto; }
+.outage-archive-launch, .outage-action, .outage-close {
+  display: inline-flex; align-items: center; justify-content: center; gap: .65rem;
+  min-height: 44px; padding: .6rem 1rem; border: 1px solid #405265; border-radius: 8px;
+  background: #192634; color: #e4edf5; font-family: inherit; line-height: 1.2; font-size: .9375rem;
+  font-weight: 600; cursor: pointer;
 }
-.outage-history-entry h2, .outage-history-dialog h2 { margin: 0; color: var(--text); }
-.outage-history-entry p, #outageHistoryInfo { color: var(--text-2); line-height: 1.5; }
+.outage-archive-launch { border-color: #726044; background: #27231d; color: #ffda92; }
+.outage-archive-icon { width: 18px; height: 13px; border: 1.6px solid currentColor; border-radius: 2px; position: relative; }
+.outage-archive-icon::before, .outage-archive-icon::after {
+  content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+}
+.outage-archive-icon::before { width: 20px; height: 4px; top: -4px; border: 1.6px solid currentColor; border-radius: 2px; background: #27231d; }
+.outage-archive-icon::after { top: 4px; width: 6px; border-top: 2px solid currentColor; }
+.outage-archive-launch:hover { background: #342d21; }
+.outage-action:hover, .outage-close:hover { background: #233446; }
 .outage-history-dialog {
-  box-sizing: border-box; width: min(52rem, 95vw); max-height: 90vh; max-height: 90dvh;
-  overflow: auto; overscroll-behavior: contain; margin: auto; padding: clamp(1rem, 3vw, 2rem);
-  border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: #101923;
-  font: inherit; color-scheme: dark;
+  box-sizing: border-box; padding: 0; width: min(60rem, calc(100vw - 3rem)); max-width: 100%;
+  max-height: 88vh; max-height: 88dvh; margin: auto; overflow: hidden;
+  border: 1px solid #384b5c; border-radius: 16px; background: #0e1721; color: #ebf1f7;
+  box-shadow: 0 24px 96px #0009; color-scheme: dark; font-family: inherit;
 }
+.outage-history-dialog[open] { display: flex; flex-direction: column; }
 .outage-history-dialog::backdrop { background: rgb(3 8 14 / 82%); }
 .outage-history-dialog [hidden] { display: none !important; }
-.outage-history-dialog header, #backOutageHistory { margin-bottom: 1rem; }
-.outage-history-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
-.outage-history-filters label { flex: 1 1 10rem; display: grid; gap: .35rem; color: var(--text-2); }
+.outage-history-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 1.35rem clamp(1rem, 3vw, 2rem); background: linear-gradient(110deg,#223448,#192533 70%);
+  border-bottom: 1px solid #334455;
+}
+.outage-history-period { font-size: .875rem; line-height: 1.4; color: #f0c77e; margin: 0 0 .25rem; }
+.outage-history-head h2 { font-size: clamp(1.35rem, 3.2vw, 1.9rem); line-height: 1.15; letter-spacing: -.025em; margin: 0; overflow-wrap: anywhere; }
+.outage-history-head h2:focus { outline: none; }
+.outage-close { flex: none; width: 44px; padding: 0; font-size: 1.5rem; line-height: 1; }
+.outage-history-scroll { min-height: 0; padding: 1.25rem clamp(1rem, 3vw, 2rem); overflow: auto; overscroll-behavior: contain; }
+.outage-history-filters { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; align-items: end; gap: .8rem; }
+.outage-history-filters label { display: grid; gap: .4rem; min-width: 0; font-size: .875rem; color: #bfcedb; }
 .outage-history-filters input, .outage-history-filters select {
-  min-width: 0; width: 100%; padding: .7rem; border: 1px solid var(--line); border-radius: 6px;
-  background: #080e16; color: var(--text); font: inherit;
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: .6rem .8rem;
+  background: #0a1119; border: 1px solid #435365; border-radius: 6px; color: #edf2f7; font: inherit; font-size: 1rem;
 }
+.outage-history-dialog :is(button,input,select,summary):focus-visible, .outage-archive-launch:focus-visible { outline: 2px solid #f3cb78; outline-offset: 2px; }
+#outageHistoryInfo { margin: 1.3rem 0 .7rem; font-size: 1rem; font-weight: 650; color: #dce5ee; }
+#outageHistoryInfo:empty { display: none; }
+.outage-columns, .outage-history-row {
+  display: grid; grid-template-columns: minmax(8rem, 1.4fr) minmax(6rem, .8fr) minmax(6rem,.8fr) minmax(9rem,1.15fr) 8px;
+  align-items: center; gap: .75rem; padding: .8rem 1rem;
+}
+.outage-columns { color: #a4b7c8; font-size: .8125rem; border-bottom: 1px solid #354555; }
 .outage-history-row {
-  display: flex; align-items: center; justify-content: space-between; gap: .8rem; cursor: pointer;
-  width: 100%; text-align: left; padding: .8rem; margin-bottom: .35rem; border: 1px solid var(--line);
-  border-radius: 6px; background: #0c131d; color: var(--text); font: inherit; overflow-wrap: anywhere;
+  width: 100%; min-height: 68px; text-align: left; background: #131f2b; color: #ecf2f7;
+  font: inherit; cursor: pointer; border: 0; border-bottom: 1px solid #2a3947;
 }
-.outage-history-row:hover, .outage-history-row:focus-visible { border-color: var(--gold); }
-.outage-history-row small { display: block; color: var(--text-2); font-size: .85rem; margin-top: .2rem; }
-.outage-history-state { text-align: right; color: var(--green); }
-.outage-history-state.active { color: var(--gold); }
-.outage-timeline { padding: 0; list-style: none; }
-.outage-timeline li { padding: .9rem; margin-bottom: .75rem; border-left: 2px solid var(--gold); background: #0c131d; }
-.outage-timeline time { display: block; color: var(--text-2); font-size: .9rem; }
-.outage-timeline dl { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; gap: .45rem .8rem; }
-.outage-timeline dt, .outage-timeline del { color: var(--text-2); }
-.outage-timeline dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
-.outage-timeline del { display: block; }
-@media (max-width: 540px) {
-  .outage-history-entry { align-items: stretch; flex-direction: column; }
-  .outage-history-dialog header { align-items: start; }
-  .outage-history-dialog h2 { font-size: 1.25rem; }
-  .outage-history-filters label { flex-basis: 100%; }
+.outage-history-row:hover { background: #1b2b3a; }
+.outage-identity { min-width: 0; overflow-wrap: anywhere; }
+.outage-identity strong { display: block; font-size: 1.03rem; font-variant-numeric: tabular-nums; }
+.outage-identity small { display: block; margin-top: .2rem; font-size: .875rem; color: #adbdca; }
+.outage-kind { font-size: .875rem; color: #c8d6e4; }
+.outage-state {
+  justify-self: start; width: fit-content; display: inline-flex; align-items: center; gap: .45rem;
+  border-radius: 6px; padding: .3rem .6rem; font-size: .8125rem; font-weight: 600; line-height: 1.25;
+}
+.outage-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.outage-state.is-active { color: #ffd18b; background: #342b1f; }
+.outage-state.is-restored { color: #92dec0; background: #16352f; }
+.outage-history-row time, .outage-event time { color: #b6c6d5; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.outage-chevron { width: 7px; height: 7px; border: solid #94a5b6; border-width: 1px 1px 0 0; transform: rotate(45deg); }
+.outage-feed-times { display: flex; flex-wrap: wrap; gap: .3rem 1rem; padding-top: 1rem; font-size: .8125rem; color: #9faebe; }
+.outage-feed-times b { color: #bac9d6; }
+.outage-empty { padding: 1.25rem; border: 1px dashed #3e5061; color: #b8c7d4; border-radius: 8px; }
+#outageHistoryPages { display: flex; align-items: center; justify-content: center; gap: 1rem; padding-top: 1rem; }
+.outage-action:disabled { opacity: .4; cursor: default; }
+.outage-history-summary { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin: .9rem 0 1.25rem; color: #c7d3de; overflow-wrap: anywhere; }
+.outage-timeline-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.outage-timeline-heading h3 { margin: 0; font-size: 1.16rem; }
+.outage-timeline-heading > span { color: #a7b8c8; font-size: .8125rem; }
+.outage-timeline { margin: 1rem 0 0; padding: 0 0 0 1.25rem; list-style: none; }
+.outage-event { position: relative; padding: .9rem 1rem; margin-bottom: .75rem; background: #15212d; border: 1px solid #2c3d4c; border-radius: 8px; }
+.outage-event::before { content: ""; position: absolute; top: 1.15rem; left: -1.28rem; width: .55rem; height: .55rem; border-radius: 50%; background: #83b3d6; }
+.outage-event:not(:last-child)::after { content: ""; position: absolute; left: -1.05rem; top: 1.85rem; bottom: -1.65rem; width: 1px; background: #405367; }
+.outage-event.event-changed::before { background: #efc271; }
+.outage-event.event-restored::before { background: #7fd8af; }
+.outage-event-head { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
+.outage-event-note { color: #b3c2d0; margin: .5rem 0 0; font-size: .9rem; }
+.outage-no-changes { color: #b1e4ce; margin: .6rem 0 0; font-size: .9375rem; }
+.outage-snapshot { margin-top: .6rem; }
+.outage-snapshot summary { color: #abd6f5; cursor: pointer; font-size: .9rem; padding: .2rem 0; }
+.outage-event dl { margin: .75rem 0 0; }
+.outage-field { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 2.7fr); gap: .8rem; padding: .55rem 0; border-top: 1px solid #2f3e4c; }
+.outage-field dt { color: #adc0d0; font-size: .875rem; overflow-wrap: anywhere; }
+.outage-field dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-size: .9375rem; }
+.outage-diff dd { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .75rem; }
+.outage-diff dd small { display: block; margin-bottom: .25rem; font-size: .8125rem; color: #a2b3c1; }
+.outage-diff del { color: #c3ced7; text-decoration-color: #8494a2; }
+.outage-diff dd > div:last-child span { color: #a5e3c9; }
+@media (max-width: 680px) {
+  #monitoringView > .view-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+  #monitoringView > .view-toolbar .back-button { justify-self: start; }
+  #monitoringView > .view-toolbar .toolbar-status { grid-column: 1 / -1; grid-row: 2; justify-self: start; margin: 0; }
+  .outage-archive-launch { padding: .6rem .75rem; }
+  .outage-history-dialog { width: calc(100vw - 1rem); max-height: 94vh; max-height: 94dvh; border-radius: 12px; }
+  .outage-history-head, .outage-history-scroll { padding: 1rem; }
+  .outage-history-filters { grid-template-columns: minmax(0,1fr) auto; }
+  .outage-history-filters label:first-child { grid-column: 1 / -1; }
+  .outage-columns, .outage-history-row .outage-chevron { display: none; }
+  .outage-history-row { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "id status" "id kind" "id updated"; gap: .25rem .5rem; padding: .8rem; }
+  .outage-identity { grid-area: id; }
+  .outage-history-row .outage-state { grid-area: status; justify-self: end; }
+  .outage-history-row .outage-kind { grid-area: kind; text-align: right; }
+  .outage-history-row time { grid-area: updated; text-align: right; font-size: .8125rem; }
+  .outage-feed-times { display: grid; }
+  .outage-diff .outage-field { grid-template-columns: minmax(0,1fr); gap: .45rem; }
 }

@@ -14229,10 +14229,10 @@ preparedWoEls.unitOptions?.addEventListener("change", (event) => {
   loadPreparedWoOptions();
 });
 
-/* История отключений в Центре управления */
+/* История отключений во вкладке «Активные отключения» */
 const outageHistoryEl = (id) => document.getElementById(id);
 const outageHistoryDialog = outageHistoryEl("outageHistoryDialog");
-const outageHistoryUi = { page: 1, selection: null, request: 0, timer: null };
+const outageHistoryUi = { page: 1, selection: null, listScroll: 0, request: 0, timer: null };
 const outageHistoryKinds = { planned: "Плановое", emergency: "Аварийное" };
 const outageHistoryDate = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
@@ -14252,43 +14252,85 @@ function outageFieldText(sources, field, extra = false) {
   return [...new Set(values)].join("\n");
 }
 
+function outageStateBadge(active) {
+  return `<span class="outage-state ${active ? "is-active" : "is-restored"}">${active ? "Активно" : "Включено"}</span>`;
+}
+
 function renderOutageTimeline(item) {
   const labels = {
-    baseline: "На начало периода", appeared: "Появилось в сводке", changed: "Изменение",
-    restored: "Включено · номер исчез из сводки", returned: "Снова появилось в сводке"
+    baseline: "На начало периода", appeared: "Появилось в сводке", changed: "Изменились данные",
+    restored: "Включено", returned: "Снова появилось в сводке"
   };
   let previous = [];
+  let changed = false;
+  let fromBaseline = false;
   const entries = item.events.map((event) => {
     let details = "";
+    if (event.type === "appeared" || event.type === "returned" || event.type === "baseline") {
+      changed = false;
+      fromBaseline = event.type === "baseline";
+    }
     if (event.state) {
-      const fields = [];
+      const isChange = event.type === "changed";
       const sources = event.state.sources;
-      const compare = event.type === "changed" ? [...previous, ...sources] : sources;
+      const compare = isChange ? [...previous, ...sources] : sources;
       const extraLabels = new Set(compare.flatMap((row) => (row.extraFields || []).map(([label]) => label)));
       const columns = [...Object.entries(outageHistoryFields), ...[...extraLabels].map((label) => [label, label, true])];
+      const fields = [];
       for (const [field, label, extra] of columns) {
         const value = outageFieldText(sources, field, extra);
         const before = outageFieldText(previous, field, extra);
-        if (event.type === "changed" && value === before) continue;
-        fields.push(`<dt>${escapeHtml(label)}</dt><dd>${event.type === "changed" ? `<del>${escapeHtml(before)}</del> ` : ""}<span>${escapeHtml(value)}</span></dd>`);
+        if (isChange && value === before) continue;
+        const values = isChange
+          ? `<div><small>Было</small><del>${escapeHtml(before)}</del></div><div><small>Стало</small><span>${escapeHtml(value)}</span></div>`
+          : `<span>${escapeHtml(value)}</span>`;
+        fields.push(`<div class="outage-field"><dt>${escapeHtml(label)}</dt><dd>${values}</dd></div>`);
       }
-      details = `<dl>${fields.join("")}</dl>`;
-      previous = event.state.sources;
+      const data = `<dl class="${isChange ? "outage-diff" : "outage-values"}">${fields.join("")}</dl>`;
+      details = isChange ? data : `<details class="outage-snapshot"${item.events.length === 1 ? " open" : ""}><summary>Поля сводки</summary>${data}</details>`;
+      if (isChange) changed = true;
+      previous = sources;
+    } else if (event.type === "restored") {
+      details = '<p class="outage-event-note">Номер исчез из полной сводки.</p>';
+      if (!changed) {
+        details += '<p class="outage-no-changes">Информация не менялась до включения</p>';
+        if (fromBaseline) details += '<p class="outage-event-note">Сравнение за доступную часть периода.</p>';
+      }
     }
-    return `<li><time>${outageHistoryDate.format(event.at)}</time><strong>${labels[event.type]}</strong>${details}</li>`;
+    return `<li class="outage-event event-${event.type}"><div class="outage-event-head"><strong>${labels[event.type]}</strong><time>${outageHistoryDate.format(event.at)}</time></div>${details}</li>`;
   });
-  return `<ol class="outage-timeline">${entries.reverse().join("")}</ol>`;
+  const sources = [...new Set(item.state.sources.map((row) => row.source))].join(" / ");
+  return `<div class="outage-history-summary">${outageStateBadge(item.active)}<span>${escapeHtml(sources)}</span></div>
+    <div class="outage-timeline-heading"><h3>Хронология</h3><span>Время сводок в MAX · МСК</span></div>
+    <ol class="outage-timeline">${entries.reverse().join("")}</ol>`;
 }
 
-async function loadOutageHistory() {
+function renderOutageList(data) {
+  const rows = data.items.map((row) => `<button type="button" class="outage-history-row" data-id="${escapeHtml(row.id)}" data-kind="${escapeHtml(row.kind)}">
+    <span class="outage-identity"><strong>№ ${escapeHtml(row.id)}</strong><small>${escapeHtml(row.sources.join(" / "))}</small></span>
+    <span class="outage-kind kind-${row.kind}">${outageHistoryKinds[row.kind]}</span>
+    ${outageStateBadge(row.active)}
+    <time>${outageHistoryDate.format(row.changedAt)}</time><i class="outage-chevron" aria-hidden="true"></i>
+  </button>`).join("");
+  const heading = '<div class="outage-columns" aria-hidden="true"><span>Номер и РЭС</span><span>Вид</span><span>Состояние</span><span>Последнее событие · МСК</span></div>';
+  const updated = Object.entries(data.lastReport).filter(([,at]) => at).map(([kind, at]) =>
+    `<span>${kind === "planned" ? "Плановые" : "Аварийные"} · ${outageHistoryDate.format(at)}</span>`
+  );
+  const summary = updated.length ? `<footer class="outage-feed-times"><b>Последние сводки · МСК</b>${updated.join("")}</footer>` : "";
+  const empty = updated.length ? "Проверьте номер или выберите другой вид отключения." : "Здесь появятся отключения из полных сводок MAX.";
+  return (rows ? heading + rows : `<div class="outage-empty">${empty}</div>`) + summary;
+}
+
+async function loadOutageHistory(restoreSelection = null) {
   clearTimeout(outageHistoryUi.timer);
   const token = ++outageHistoryUi.request;
-  if (!outageHistoryDialog.open || !hasPanelAccess("system-control")) return;
+  if (!outageHistoryDialog.open || !hasPanelAccess("monitoring")) return;
   const username = currentUser.username;
   const selection = outageHistoryUi.selection;
   const body = outageHistoryEl("outageHistoryBody");
   const info = outageHistoryEl("outageHistoryInfo");
-  outageHistoryEl("outageHistoryTitle").textContent = selection ? `${outageHistoryKinds[selection.kind]} отключение № ${selection.id}` : "История отключений";
+  outageHistoryEl("outageHistoryTitle").textContent = selection ? `${outageHistoryKinds[selection.kind]} отключение № ${selection.id}` : "Архив отключений";
+  outageHistoryEl("outageHistoryPeriod").textContent = selection ? "Карточка отключения" : "Последние 45 дней";
   outageHistoryEl("outageHistoryFilters").hidden = Boolean(selection);
   outageHistoryEl("backOutageHistory").hidden = !selection;
   outageHistoryEl("outageHistoryPages").hidden = true;
@@ -14299,32 +14341,38 @@ async function loadOutageHistory() {
     kind: outageHistoryEl("outageHistoryKind").value,
     page: String(outageHistoryUi.page)
   });
+  params.set("archive", "1");
   const active = () => token === outageHistoryUi.request && outageHistoryDialog.open &&
-    currentUser?.username === username && hasPanelAccess("system-control");
+    currentUser?.username === username && hasPanelAccess("monitoring");
   try {
-    const response = await fetch(`/api/admin/outage-history?${params}`, { credentials: "include", cache: "no-store", headers: getSessionHeaders() });
+    const response = await fetch(`${API_OUTAGES}?${params}`, {
+      credentials: "include", cache: "no-store",
+      headers: { ...getSessionHeaders(), "X-Max-Init-Data": getMaxInitData() }
+    });
     const data = await response.json();
     if (!active()) return;
     if (!response.ok) throw new Error(data.error || "Не удалось получить историю");
     if (selection) {
-      info.textContent = `${data.item.active ? "Активно по последней сводке" : "Включено по сводке"} · время публикации сводок в MAX (МСК)`;
+      info.textContent = "";
       body.innerHTML = renderOutageTimeline(data.item);
       return;
     }
     outageHistoryUi.page = data.page;
-    const updated = Object.entries(data.lastReport).filter(([,at]) => at).map(([kind, at]) =>
-      `${kind === "planned" ? "плановые" : "аварийные"} — ${outageHistoryDate.format(at)}`
-    );
-    info.textContent = updated.length ? `Найдено за 45 дней: ${data.total}. Последние сводки (МСК): ${updated.join(" · ")}.`
-      : "В архиве пока нет полных сводок за последние 45 дней.";
-    body.innerHTML = data.items.map((row) => `<button type="button" class="outage-history-row" data-id="${escapeHtml(row.id)}" data-kind="${escapeHtml(row.kind)}">
-      <span><strong>№ ${escapeHtml(row.id)}</strong> · ${outageHistoryKinds[row.kind]}<small>${escapeHtml(row.sources.join(" / "))}</small></span>
-      <span class="outage-history-state${row.active ? " active" : ""}">${row.active ? "Активно" : "Включено"}<small>${outageHistoryDate.format(row.changedAt)}</small></span></button>`).join("");
-    if (!data.total && updated.length) body.textContent = "По вашему запросу отключений нет.";
+    const received = Object.values(data.lastReport).some(Boolean);
+    info.textContent = data.total ? `Найдено записей · ${data.total}` : received ? "Совпадений нет" : "Архив пока пуст";
+    body.innerHTML = renderOutageList(data);
     outageHistoryEl("outageHistoryPages").hidden = data.pages < 2;
     outageHistoryEl("outageHistoryPage").textContent = `${data.page} из ${data.pages}`;
     outageHistoryEl("prevOutageHistory").disabled = data.page === 1;
     outageHistoryEl("nextOutageHistory").disabled = data.page === data.pages;
+    if (restoreSelection) {
+      const scroll = outageHistoryEl("outageHistoryScroll");
+      scroll.scrollTop = outageHistoryUi.listScroll;
+      const button = [...body.querySelectorAll("button[data-id]")].find((row) =>
+        row.dataset.id === restoreSelection.id && row.dataset.kind === restoreSelection.kind
+      );
+      (button || outageHistoryEl("outageHistoryQuery")).focus({ preventScroll: true });
+    }
   } catch (error) {
     if (active()) info.textContent = error.message || "Не удалось загрузить историю отключений.";
   }
@@ -14332,14 +14380,18 @@ async function loadOutageHistory() {
 
 function stepBackOutageHistory() {
   if (outageHistoryUi.selection) {
+    const selection = outageHistoryUi.selection;
     outageHistoryUi.selection = null;
-    loadOutageHistory();
+    loadOutageHistory(selection);
   } else outageHistoryDialog.close();
 }
 
 outageHistoryEl("openOutageHistory").addEventListener("click", () => {
-  if (!hasPanelAccess("system-control")) return;
+  if (!hasPanelAccess("monitoring")) return;
+  outageHistoryEl("outageHistoryKind").value = selectedOutageKind || "";
   outageHistoryDialog.showModal();
+  outageHistoryEl("outageHistoryScroll").scrollTop = 0;
+  outageHistoryEl("outageHistoryTitle").focus();
   loadOutageHistory();
 });
 outageHistoryEl("closeOutageHistory").addEventListener("click", () => outageHistoryDialog.close());
@@ -14359,7 +14411,7 @@ outageHistoryDialog.addEventListener("close", () => {
   outageHistoryEl("outageHistoryKind").value = "";
 });
 outageHistoryEl("backOutageHistory").addEventListener("click", stepBackOutageHistory);
-outageHistoryEl("refreshOutageHistory").addEventListener("click", loadOutageHistory);
+outageHistoryEl("refreshOutageHistory").addEventListener("click", () => loadOutageHistory());
 outageHistoryEl("outageHistoryQuery").addEventListener("input", () => {
   clearTimeout(outageHistoryUi.timer);
   outageHistoryUi.request++;
@@ -14373,15 +14425,16 @@ outageHistoryEl("outageHistoryKind").addEventListener("change", () => {
 outageHistoryEl("outageHistoryBody").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-id]");
   if (!button) return;
+  outageHistoryUi.listScroll = outageHistoryEl("outageHistoryScroll").scrollTop;
   outageHistoryUi.selection = { id: button.dataset.id, kind: button.dataset.kind };
   loadOutageHistory();
-  outageHistoryDialog.scrollTop = 0;
+  outageHistoryEl("outageHistoryScroll").scrollTop = 0;
   outageHistoryEl("backOutageHistory").focus();
 });
 for (const [id, delta] of [["prevOutageHistory", -1], ["nextOutageHistory", 1]]) {
   outageHistoryEl(id).addEventListener("click", () => {
     outageHistoryUi.page += delta;
     loadOutageHistory();
-    outageHistoryDialog.scrollTop = 0;
+    outageHistoryEl("outageHistoryScroll").scrollTop = 0;
   });
 }

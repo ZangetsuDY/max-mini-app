@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+import { setSystemState } from "../lib/runtime-store.js";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -124,4 +126,30 @@ test("Маршрут истории требует доступ в Центр у
   assert.equal(ok.status, 200);
   assert.equal((await ok.json()).items.filter((row) => row.id === "018").length, 2);
   assert.equal((await request({ kind: "planned", id: "unknown" }, "developer")).status, 404);
+});
+
+test("Архив и карточка доступны читателю мониторинга с действующей сессией MAX", async () => {
+  process.env.MAX_BOT_TOKEN = "test-monitoring-bot";
+  const auth = "auth_date=" + Math.floor(Date.now() / 1000);
+  const key = createHmac("sha256", "WebAppData").update(process.env.MAX_BOT_TOKEN).digest();
+  const init = auth + "&hash=" + createHmac("sha256", key).update(auth).digest("hex");
+  const headers = {
+    "X-App-Session": createSessionToken({ username: "reader", fullName: "Тест" }),
+    "X-Max-Init-Data": init
+  };
+  const path = "http://local/api/outages?archive=1";
+  assert.equal((await router.fetch(new Request(path))).status, 401);
+  assert.equal((await router.fetch(new Request(path, { headers: { "X-App-Session": headers["X-App-Session"] } }))).status, 401);
+  const list = await router.fetch(new Request(path + "&q=018", { headers }));
+  assert.equal(list.status, 200);
+  assert.ok((await list.json()).items.some((row) => row.id === "018"));
+  const detail = await router.fetch(new Request(path + "&kind=emergency&id=018", { headers }));
+  assert.equal(detail.status, 200);
+  assert.ok((await detail.json()).item.events.some((event) => event.type === "changed"));
+  await setSystemState({ mode: "maintenance", actor: "test" });
+  try {
+    assert.equal((await router.fetch(new Request(path, { headers }))).status, 503);
+  } finally {
+    await setSystemState({ mode: "normal", actor: "test" });
+  }
 });

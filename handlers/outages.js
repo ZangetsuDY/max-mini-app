@@ -1,3 +1,4 @@
+import { getOutageHistory } from "../lib/outage-history.js";
 import {
   validateMaxInitData,
   getSession
@@ -142,6 +143,13 @@ export default {
 
     try {
       const url = new URL(request.url);
+      if (url.searchParams.get("archive") === "1") {
+        const result = await getOutageHistory(url.searchParams);
+        return result.item === null
+          ? json({ error: "Отключение не найдено за последние 45 дней" }, 404)
+          : json(result);
+      }
+
       const kind = String(
         url.searchParams.get("kind") || "emergency"
       ).trim().toLowerCase() === "planned"

@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#04070b" />
   <title>ПАО «Россети Ленэнерго» — Оперативный портал</title>
   <link rel="stylesheet" href="style.css?v=20261118-prepared-wo2" />
-  <link rel="stylesheet" href="pro.css?v=20261202-outages" />
+  <link rel="stylesheet" href="pro.css?v=20261202-monitor-archive" />
 </head>
 
 <body class="auth-pending">
@@ -409,6 +409,9 @@
           <span class="system-pulse"></span>
           <span id="dashboardStatus">Выберите тип отключений</span>
         </div>
+        <button id="openOutageHistory" class="outage-archive-launch" type="button" aria-haspopup="dialog" aria-controls="outageHistoryDialog">
+          <span class="outage-archive-icon" aria-hidden="true"></span>Архив отключений
+        </button>
       </div>
 
       <div id="activeOutagesSelector" class="active-outages-selector">
@@ -2315,13 +2318,6 @@
         <p class="access-heading-copy">Данные, статусы и календарные дни поиска берутся из выбранного TXT. Список проверяет последние 100 сообщений чата НДР.</p>
         <div id="preparedWoStatus" class="dispatcher-config-status" role="status" aria-live="polite"></div>
       </article>
-      <article class="admin-panel outage-history-entry">
-        <div>
-          <h2>История отключений</h2>
-          <p>Плановые и аварийные отключения за 45 дней. Поиск по номеру и изменения по сводкам СК-11 OMS.</p>
-        </div>
-        <button id="openOutageHistory" class="secondary-action" type="button">Открыть историю</button>
-      </article>
     </section>
   </main>
 
@@ -2445,25 +2441,30 @@
   </div>
 
   <dialog id="outageHistoryDialog" class="outage-history-dialog" aria-labelledby="outageHistoryTitle">
-    <header>
-      <h2 id="outageHistoryTitle">История отключений</h2>
-      <button id="closeOutageHistory" class="secondary-action" type="button" aria-label="Закрыть историю">Закрыть</button>
+    <header class="outage-history-head">
+      <div>
+        <p id="outageHistoryPeriod" class="outage-history-period">Последние 45 дней</p>
+        <h2 id="outageHistoryTitle" tabindex="-1">Архив отключений</h2>
+      </div>
+      <button id="closeOutageHistory" class="outage-close" type="button" aria-label="Закрыть архив">×</button>
     </header>
-    <div id="outageHistoryFilters" class="outage-history-filters">
-      <label>Номер отключения<input id="outageHistoryQuery" type="search" inputmode="numeric" placeholder="Например, 12345" /></label>
-      <label>Вид отключения<select id="outageHistoryKind" class="dispatcher-select">
-        <option value="">Все виды</option><option value="emergency">Аварийные</option><option value="planned">Плановые</option>
-      </select></label>
-      <button id="refreshOutageHistory" type="button" class="secondary-action">Обновить</button>
+    <div id="outageHistoryScroll" class="outage-history-scroll">
+      <div id="outageHistoryFilters" class="outage-history-filters">
+        <label for="outageHistoryQuery">Номер отключения<input id="outageHistoryQuery" type="search" inputmode="numeric" placeholder="Поиск по номеру" /></label>
+        <label for="outageHistoryKind">Вид отключения<select id="outageHistoryKind" class="dispatcher-select">
+          <option value="">Все виды</option><option value="emergency">Аварийные</option><option value="planned">Плановые</option>
+        </select></label>
+        <button id="refreshOutageHistory" class="outage-action" type="button">Обновить</button>
+      </div>
+      <button id="backOutageHistory" class="outage-action" type="button" hidden>К списку</button>
+      <p id="outageHistoryInfo" role="status"></p>
+      <div id="outageHistoryBody"></div>
+      <nav id="outageHistoryPages" aria-label="Страницы архива" hidden>
+        <button id="prevOutageHistory" class="outage-action" type="button">Назад</button>
+        <span id="outageHistoryPage"></span>
+        <button id="nextOutageHistory" class="outage-action" type="button">Далее</button>
+      </nav>
     </div>
-    <button id="backOutageHistory" class="secondary-action" type="button" hidden>К списку отключений</button>
-    <p id="outageHistoryInfo" role="status"></p>
-    <div id="outageHistoryBody"></div>
-    <nav id="outageHistoryPages" aria-label="Страницы истории" hidden>
-      <button id="prevOutageHistory" class="secondary-action" type="button">Назад</button>
-      <span id="outageHistoryPage"></span>
-      <button id="nextOutageHistory" class="secondary-action" type="button">Далее</button>
-    </nav>
   </dialog>
 
   <!-- WORKORDER SHIFT REPORT -->
@@ -2530,7 +2531,7 @@
     </div>
   </div>
 
-  <script src="demo.js?v=20261202-outages"></script>
-  <script src="app.js?v=20261202-outages"></script>
+  <script src="demo.js?v=20261202-monitor-archive"></script>
+  <script src="app.js?v=20261202-monitor-archive"></script>
 </body>
 </html>
