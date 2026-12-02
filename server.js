@@ -764,6 +764,12 @@ async function startStorage() {
   }
   logResources("хранилище загружено");
   startWorkordersArchiveCollector();
+  const { collectOutageHistory } = await import("./lib/outage-history.js");
+  const collectOutages = () => collectOutageHistory().catch((error) =>
+    log("Архив отключений: ошибка сбора", error.message)
+  );
+  collectOutages();
+  setInterval(collectOutages, 60_000).unref();
 }
 
 /*

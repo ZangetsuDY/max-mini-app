@@ -1206,6 +1206,7 @@ function setUserUi(user) {
 }
 
 function showLoginScreen() {
+  document.getElementById("outageHistoryDialog")?.close();
   stopAutoRefresh();
   stopHeartbeat();
   stopAdminRefresh();
@@ -1333,6 +1334,7 @@ function setView(view) {
 }
 
 function navigateHome() {
+  document.getElementById("outageHistoryDialog")?.close();
   hideViewLoading();
   setView("home");
 }
@@ -7221,6 +7223,12 @@ function renderAdminDashboard(
     if (payload.canManageRoles) loadLenenergoSiteOptions();
   }
 
+  const preparedWorkordersPanel = document.getElementById("preparedWorkordersPanel");
+  if (preparedWorkordersPanel) {
+    preparedWorkordersPanel.hidden = !Boolean(payload.canManageRoles);
+    if (payload.canManageRoles) loadPreparedWoList();
+  }
+
   dispatcherWorkordersManagementPanel.hidden =
     !Boolean(
       payload.canManageRoles
@@ -12821,6 +12829,10 @@ function confirmAppExit() {
 }
 
 function handleAppBackAction() {
+  if (document.getElementById("outageHistoryDialog")?.open) {
+    stepBackOutageHistory();
+    return;
+  }
   if (isExitConfirmOpen()) {
     closeExitConfirm();
     return;
@@ -13945,3 +13957,431 @@ lenenergoEls.button?.addEventListener("click", async () => {
     lenenergoEls.button.querySelector("span").textContent = "Проверить доступ";
   }
 });
+
+/* ---------- готовые архивные периоды НДР в конце Центра управления ---------- */
+const API_PREPARED_WORKORDERS = "/api/admin/workorders-prepared";
+const preparedWoState = {
+  loadedAt: 0, loading: false, downloading: false, token: 0, readyKey: "",
+  id: "", options: [], selected: new Set(), touched: false,
+  whole: true, units: new Set(), filters: null
+};
+const preparedWoEls = {
+  select: document.getElementById("preparedWoSelect"),
+  refresh: document.getElementById("preparedWoRefresh"),
+  download: document.getElementById("preparedWoDownload"),
+  info: document.getElementById("preparedWoInfo"),
+  options: document.getElementById("preparedWoOptions"),
+  status: document.getElementById("preparedWoStatus"),
+  departments: document.getElementById("preparedWoDepartments"),
+  allUnits: document.getElementById("preparedWoAllUnits"),
+  unitOptions: document.getElementById("preparedWoUnitOptions"),
+  clearUnits: document.getElementById("preparedWoClearUnits")
+};
+
+function preparedWoStatus(text, error = false) {
+  preparedWoEls.status.textContent = text;
+  preparedWoEls.status.classList.toggle("is-error", error);
+}
+
+function preparedWoQuery() {
+  return new URLSearchParams({
+    id: preparedWoState.id,
+    units: preparedWoState.whole ? "all" : [...preparedWoState.units].sort().join("|")
+  });
+}
+
+function preparedWoCanDownload() {
+  return Boolean(preparedWoState.id && preparedWoState.selected.size &&
+    preparedWoState.readyKey === preparedWoQuery().toString() && !preparedWoState.downloading);
+}
+
+async function preparedWoJson(params) {
+  const response = await fetch(`${API_PREPARED_WORKORDERS}?${params}`, {
+    method: "GET", cache: "no-store", credentials: "include", headers: getSessionHeaders()
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(payload?.error || `HTTP ${response.status}`);
+  return payload;
+}
+
+async function loadPreparedWoList(force = false) {
+  if (!currentUser?.isDeveloper || !preparedWoEls.select || preparedWoState.loading || preparedWoState.downloading) return;
+  if (!force && Date.now() - preparedWoState.loadedAt < 60000) return;
+  const username = currentUser.username;
+  preparedWoState.loading = true;
+  preparedWoEls.refresh.disabled = true;
+  preparedWoEls.select.disabled = true;
+  preparedWoEls.download.disabled = true;
+  preparedWoStatus("Ищем подготовленные архивы в чате НДР…");
+  try {
+    const payload = await preparedWoJson(new URLSearchParams(force ? { refresh: "1" } : {}));
+    if (currentUser?.username !== username || !currentUser?.isDeveloper) return;
+    const items = Array.isArray(payload?.items) ? payload.items : [];
+    preparedWoEls.select.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = items.length ? "Выберите архивный период" : "Подготовленные архивы не найдены";
+    preparedWoEls.select.appendChild(placeholder);
+    for (const item of items) {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = `${item.period || item.fileName || "Архивный период"}${item.generatedAt ? ` · сформирован ${item.generatedAt}` : ""}`;
+      preparedWoEls.select.appendChild(option);
+    }
+    preparedWoState.loadedAt = Date.now();
+    preparedWoEls.select.disabled = !items.length;
+    const found = items.some((item) => item.id === preparedWoState.id);
+    preparedWoEls.select.value = found ? preparedWoState.id : "";
+    if (!found) {
+      preparedWoState.id = "";
+      preparedWoState.token += 1;
+      preparedWoState.readyKey = "";
+      preparedWoState.options = [];
+      preparedWoState.selected.clear();
+      preparedWoState.filters = null;
+      preparedWoEls.departments.hidden = true;
+      preparedWoEls.info.textContent = "";
+      preparedWoEls.options.replaceChildren();
+    }
+    preparedWoStatus(payload.message || `Найдено архивных файлов: ${items.length}.`);
+    if (force && found) await loadPreparedWoOptions();
+  } catch (error) {
+    if (currentUser?.username !== username) return;
+    if (!preparedWoState.loadedAt) preparedWoEls.select.replaceChildren(new Option("Не удалось загрузить список", ""));
+    preparedWoEls.select.disabled = preparedWoEls.select.options.length <= 1;
+    preparedWoStatus(error instanceof Error ? error.message : "Не удалось загрузить архивы", true);
+  } finally {
+    preparedWoState.loading = false;
+    preparedWoEls.refresh.disabled = false;
+    preparedWoEls.download.disabled = !preparedWoCanDownload();
+  }
+}
+
+function renderPreparedWoUnits() {
+  const filters = preparedWoState.filters;
+  preparedWoEls.departments.hidden = !filters;
+  if (!filters) return;
+  const openGroups = new Set([...preparedWoEls.unitOptions.querySelectorAll("details[open]")].map((node) => node.dataset.group));
+  preparedWoEls.allUnits.checked = preparedWoState.whole;
+  preparedWoEls.allUnits.indeterminate = !preparedWoState.whole && preparedWoState.units.size > 0;
+  preparedWoEls.unitOptions.innerHTML = filters.groups.map((group) => {
+    const units = filters.units.filter((unit) => unit.groupId === group.id);
+    const available = units.filter((unit) => unit.configured && unit.count > 0);
+    const checked = preparedWoState.whole || (available.length && available.every((unit) => preparedWoState.units.has(unit.id)));
+    return `<details class="prepared-wo-unit-group" data-group="${escapeHtml(group.id)}"${openGroups.has(group.id) ? " open" : ""}>
+      <summary><label><input type="checkbox" data-prepared-group="${escapeHtml(group.id)}"${checked ? " checked" : ""}${available.length ? "" : " disabled"} />${escapeHtml(group.name)}</label></summary>
+      <div>${units.map((unit) => {
+        const enabled = unit.configured && unit.count > 0;
+        return `<label class="prepared-wo-unit${enabled ? "" : " is-unavailable"}" title="${unit.configured ? "Наряды из подключённых журналов НДР" : "Источники НДР для этого РЭС ещё не настроены"}">
+          <input type="checkbox" data-prepared-unit="${escapeHtml(unit.id)}"${preparedWoState.whole || preparedWoState.units.has(unit.id) ? " checked" : ""}${enabled ? "" : " disabled"} />
+          <span>${escapeHtml(unit.name)}</span><b>${unit.count}</b>
+        </label>`;
+      }).join("")}</div></details>`;
+  }).join("");
+  preparedWoEls.unitOptions.querySelectorAll("[data-prepared-group]").forEach((input) => {
+    const units = filters.units.filter((unit) => unit.groupId === input.dataset.preparedGroup && unit.configured && unit.count > 0);
+    const selected = units.filter((unit) => preparedWoState.units.has(unit.id)).length;
+    input.indeterminate = !preparedWoState.whole && selected > 0 && selected < units.length;
+  });
+}
+
+function renderPreparedWoOptions() {
+  const item = (option) => `
+    <label class="wo-export-option${preparedWoState.selected.has(option.key) ? " is-checked" : ""}">
+      <input type="checkbox" value="${escapeHtml(option.key)}"${preparedWoState.selected.has(option.key) ? " checked" : ""} />
+      <span>${escapeHtml(option.value)}</span><b>${option.count}</b>
+    </label>`;
+  preparedWoEls.options.innerHTML = [
+    ["group", "Группы (как на дашборде)"], ["status", "Статусы СК-11"]
+  ].map(([kind, label]) => `<div class="wo-export-group"><small>${label}</small><div>${preparedWoState.options.filter((option) => option.kind === kind).map(item).join("")}</div></div>`).join("");
+  preparedWoEls.download.disabled = !preparedWoCanDownload();
+}
+
+async function loadPreparedWoOptions() {
+  const token = ++preparedWoState.token;
+  const username = currentUser?.username;
+  const previousId = preparedWoState.id;
+  const previousKeys = new Set(preparedWoState.selected);
+  preparedWoState.id = preparedWoEls.select.value;
+  if (previousId !== preparedWoState.id) {
+    preparedWoState.whole = true;
+    preparedWoState.units.clear();
+    preparedWoState.filters = null;
+    preparedWoState.touched = false;
+    preparedWoEls.departments.hidden = true;
+    preparedWoEls.unitOptions.replaceChildren();
+  }
+  preparedWoState.options = [];
+  preparedWoState.readyKey = "";
+  preparedWoEls.options.replaceChildren();
+  preparedWoEls.info.textContent = "";
+  preparedWoEls.download.disabled = true;
+  if (!preparedWoState.id) { preparedWoStatus("Выберите подготовленный архив."); return; }
+  if (!preparedWoState.whole && !preparedWoState.units.size) {
+    preparedWoStatus("Выберите хотя бы одно подразделение / РЭС.");
+    return;
+  }
+  preparedWoStatus("Читаем файл и применяем выбранные подразделения…");
+  const params = preparedWoQuery();
+  const key = params.toString();
+  params.set("options", "1");
+  try {
+    const payload = await preparedWoJson(params);
+    if (token !== preparedWoState.token || currentUser?.username !== username || !currentUser?.isDeveloper) return;
+    preparedWoState.options = Array.isArray(payload.options) ? payload.options : [];
+    preparedWoState.filters = payload.filters || null;
+    preparedWoState.selected = new Set(preparedWoState.options.filter((option) =>
+      preparedWoState.touched && previousId === preparedWoState.id ? previousKeys.has(option.key) : option.kind === "group"
+    ).map((option) => option.key));
+    preparedWoState.readyKey = key;
+    preparedWoEls.info.textContent = `Период: ${payload.period} · нарядов в выбранных подразделениях: ${payload.total}${payload.generatedAt ? ` · файл сформирован ${payload.generatedAt}` : ""}${payload.sourceNote ? ` · ${payload.sourceNote}` : ""}`;
+    renderPreparedWoUnits();
+    renderPreparedWoOptions();
+    preparedWoStatus(payload.total ? "Выберите группы и статусы для Excel." : "В выбранных подразделениях нет нарядов из этого файла.");
+  } catch (error) {
+    if (token !== preparedWoState.token || currentUser?.username !== username) return;
+    preparedWoStatus(error instanceof Error ? error.message : "Не удалось прочитать архивный файл", true);
+  }
+}
+
+async function downloadPreparedWo() {
+  if (!preparedWoCanDownload() || preparedWoEls.download.disabled) return;
+  const keys = preparedWoState.options.filter((option) => preparedWoState.selected.has(option.key)).map((option) => option.key);
+  const params = preparedWoQuery();
+  params.set("keys", keys.join("|"));
+  preparedWoState.downloading = true;
+  preparedWoEls.download.disabled = true;
+  preparedWoEls.refresh.disabled = true;
+  preparedWoEls.select.disabled = true;
+  const inputs = [...preparedWoEls.options.querySelectorAll("input"), ...preparedWoEls.departments.querySelectorAll("input,button")];
+  const disabled = inputs.map((input) => input.disabled);
+  inputs.forEach((input) => { input.disabled = true; });
+  preparedWoEls.download.querySelector("span").textContent = "Формирование…";
+  preparedWoStatus("Формируем Excel по выбранным подразделениям и статусам…");
+  try {
+    const response = await fetch(`${API_PREPARED_WORKORDERS}?${params}`, {
+      method: "GET", cache: "no-store", credentials: "include", headers: getSessionHeaders()
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      throw new Error(payload?.error || "Не удалось сформировать Excel");
+    }
+    const blob = await response.blob();
+    const encoded = (response.headers.get("content-disposition") || "").match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = encoded ? decodeURIComponent(encoded) : "НДР_архивный_период.xlsx";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    preparedWoStatus("Готово. Excel по выбранным подразделениям и статусам скачан.");
+  } catch (error) {
+    preparedWoStatus(error instanceof Error ? error.message : "Не удалось скачать Excel", true);
+  } finally {
+    preparedWoState.downloading = false;
+    preparedWoEls.download.disabled = !preparedWoCanDownload();
+    preparedWoEls.refresh.disabled = false;
+    preparedWoEls.select.disabled = false;
+    inputs.forEach((input, index) => { input.disabled = disabled[index]; });
+    preparedWoEls.download.querySelector("span").textContent = "Скачать Excel";
+  }
+}
+
+preparedWoEls.refresh?.addEventListener("click", () => loadPreparedWoList(true));
+preparedWoEls.select?.addEventListener("change", loadPreparedWoOptions);
+preparedWoEls.download?.addEventListener("click", downloadPreparedWo);
+preparedWoEls.options?.addEventListener("change", (event) => {
+  if (!event.target.matches('input[type="checkbox"]')) return;
+  preparedWoState.touched = true;
+  if (event.target.checked) preparedWoState.selected.add(event.target.value);
+  else preparedWoState.selected.delete(event.target.value);
+  renderPreparedWoOptions();
+});
+preparedWoEls.allUnits?.addEventListener("change", (event) => {
+  preparedWoState.whole = event.target.checked;
+  preparedWoState.units.clear();
+  renderPreparedWoUnits();
+  loadPreparedWoOptions();
+});
+preparedWoEls.clearUnits?.addEventListener("click", () => {
+  preparedWoState.whole = false;
+  preparedWoState.units.clear();
+  renderPreparedWoUnits();
+  loadPreparedWoOptions();
+});
+preparedWoEls.unitOptions?.addEventListener("change", (event) => {
+  const input = event.target;
+  if (!input.matches('[data-prepared-unit], [data-prepared-group]')) return;
+  const units = preparedWoState.filters?.units || [];
+  if (preparedWoState.whole) {
+    preparedWoState.whole = false;
+    preparedWoState.units = new Set(units.filter((unit) => unit.configured && unit.count > 0).map((unit) => unit.id));
+  }
+  const ids = input.dataset.preparedUnit ? [input.dataset.preparedUnit]
+    : units.filter((unit) => unit.groupId === input.dataset.preparedGroup && unit.configured && unit.count > 0).map((unit) => unit.id);
+  ids.forEach((id) => {
+    if (input.checked) preparedWoState.units.add(id);
+    else preparedWoState.units.delete(id);
+  });
+  renderPreparedWoUnits();
+  loadPreparedWoOptions();
+});
+
+/* История отключений в Центре управления */
+const outageHistoryEl = (id) => document.getElementById(id);
+const outageHistoryDialog = outageHistoryEl("outageHistoryDialog");
+const outageHistoryUi = { page: 1, selection: null, request: 0, timer: null };
+const outageHistoryKinds = { planned: "Плановое", emergency: "Аварийное" };
+const outageHistoryDate = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit"
+});
+const outageHistoryFields = {
+  source: "РЭС / источник", createdAt: "Создано", createdBy: "Создал", equipment: "Оборудование",
+  energyObject: "Энергообъект", disconnectedObjects: "Обесточенные объекты", appeals: "Обращения"
+};
+
+function outageFieldText(sources, field, extra = false) {
+  const values = sources.map((row) => {
+    const raw = extra ? (row.extraFields || []).filter(([key]) => key === field).map(([,value]) => value) : row[field];
+    const value = (Array.isArray(raw) ? raw.join(", ") : String(raw ?? "")) || "—";
+    return sources.length > 1 && field !== "source" ? `${row.source} · ${value}` : value;
+  });
+  return [...new Set(values)].join("\n");
+}
+
+function renderOutageTimeline(item) {
+  const labels = {
+    baseline: "На начало периода", appeared: "Появилось в сводке", changed: "Изменение",
+    restored: "Включено · номер исчез из сводки", returned: "Снова появилось в сводке"
+  };
+  let previous = [];
+  const entries = item.events.map((event) => {
+    let details = "";
+    if (event.state) {
+      const fields = [];
+      const sources = event.state.sources;
+      const compare = event.type === "changed" ? [...previous, ...sources] : sources;
+      const extraLabels = new Set(compare.flatMap((row) => (row.extraFields || []).map(([label]) => label)));
+      const columns = [...Object.entries(outageHistoryFields), ...[...extraLabels].map((label) => [label, label, true])];
+      for (const [field, label, extra] of columns) {
+        const value = outageFieldText(sources, field, extra);
+        const before = outageFieldText(previous, field, extra);
+        if (event.type === "changed" && value === before) continue;
+        fields.push(`<dt>${escapeHtml(label)}</dt><dd>${event.type === "changed" ? `<del>${escapeHtml(before)}</del> ` : ""}<span>${escapeHtml(value)}</span></dd>`);
+      }
+      details = `<dl>${fields.join("")}</dl>`;
+      previous = event.state.sources;
+    }
+    return `<li><time>${outageHistoryDate.format(event.at)}</time><strong>${labels[event.type]}</strong>${details}</li>`;
+  });
+  return `<ol class="outage-timeline">${entries.reverse().join("")}</ol>`;
+}
+
+async function loadOutageHistory() {
+  clearTimeout(outageHistoryUi.timer);
+  const token = ++outageHistoryUi.request;
+  if (!outageHistoryDialog.open || !hasPanelAccess("system-control")) return;
+  const username = currentUser.username;
+  const selection = outageHistoryUi.selection;
+  const body = outageHistoryEl("outageHistoryBody");
+  const info = outageHistoryEl("outageHistoryInfo");
+  outageHistoryEl("outageHistoryTitle").textContent = selection ? `${outageHistoryKinds[selection.kind]} отключение № ${selection.id}` : "История отключений";
+  outageHistoryEl("outageHistoryFilters").hidden = Boolean(selection);
+  outageHistoryEl("backOutageHistory").hidden = !selection;
+  outageHistoryEl("outageHistoryPages").hidden = true;
+  body.replaceChildren();
+  info.textContent = "Загрузка истории…";
+  const params = new URLSearchParams(selection || {
+    q: outageHistoryEl("outageHistoryQuery").value,
+    kind: outageHistoryEl("outageHistoryKind").value,
+    page: String(outageHistoryUi.page)
+  });
+  const active = () => token === outageHistoryUi.request && outageHistoryDialog.open &&
+    currentUser?.username === username && hasPanelAccess("system-control");
+  try {
+    const response = await fetch(`/api/admin/outage-history?${params}`, { credentials: "include", cache: "no-store", headers: getSessionHeaders() });
+    const data = await response.json();
+    if (!active()) return;
+    if (!response.ok) throw new Error(data.error || "Не удалось получить историю");
+    if (selection) {
+      info.textContent = `${data.item.active ? "Активно по последней сводке" : "Включено по сводке"} · время публикации сводок в MAX (МСК)`;
+      body.innerHTML = renderOutageTimeline(data.item);
+      return;
+    }
+    outageHistoryUi.page = data.page;
+    const updated = Object.entries(data.lastReport).filter(([,at]) => at).map(([kind, at]) =>
+      `${kind === "planned" ? "плановые" : "аварийные"} — ${outageHistoryDate.format(at)}`
+    );
+    info.textContent = updated.length ? `Найдено за 45 дней: ${data.total}. Последние сводки (МСК): ${updated.join(" · ")}.`
+      : "В архиве пока нет полных сводок за последние 45 дней.";
+    body.innerHTML = data.items.map((row) => `<button type="button" class="outage-history-row" data-id="${escapeHtml(row.id)}" data-kind="${escapeHtml(row.kind)}">
+      <span><strong>№ ${escapeHtml(row.id)}</strong> · ${outageHistoryKinds[row.kind]}<small>${escapeHtml(row.sources.join(" / "))}</small></span>
+      <span class="outage-history-state${row.active ? " active" : ""}">${row.active ? "Активно" : "Включено"}<small>${outageHistoryDate.format(row.changedAt)}</small></span></button>`).join("");
+    if (!data.total && updated.length) body.textContent = "По вашему запросу отключений нет.";
+    outageHistoryEl("outageHistoryPages").hidden = data.pages < 2;
+    outageHistoryEl("outageHistoryPage").textContent = `${data.page} из ${data.pages}`;
+    outageHistoryEl("prevOutageHistory").disabled = data.page === 1;
+    outageHistoryEl("nextOutageHistory").disabled = data.page === data.pages;
+  } catch (error) {
+    if (active()) info.textContent = error.message || "Не удалось загрузить историю отключений.";
+  }
+}
+
+function stepBackOutageHistory() {
+  if (outageHistoryUi.selection) {
+    outageHistoryUi.selection = null;
+    loadOutageHistory();
+  } else outageHistoryDialog.close();
+}
+
+outageHistoryEl("openOutageHistory").addEventListener("click", () => {
+  if (!hasPanelAccess("system-control")) return;
+  outageHistoryDialog.showModal();
+  loadOutageHistory();
+});
+outageHistoryEl("closeOutageHistory").addEventListener("click", () => outageHistoryDialog.close());
+outageHistoryDialog.addEventListener("cancel", (event) => {
+  if (outageHistoryUi.selection) {
+    event.preventDefault();
+    stepBackOutageHistory();
+  }
+});
+outageHistoryDialog.addEventListener("close", () => {
+  clearTimeout(outageHistoryUi.timer);
+  outageHistoryUi.request++;
+  outageHistoryUi.selection = null;
+  outageHistoryUi.page = 1;
+  outageHistoryEl("outageHistoryBody").replaceChildren();
+  outageHistoryEl("outageHistoryQuery").value = "";
+  outageHistoryEl("outageHistoryKind").value = "";
+});
+outageHistoryEl("backOutageHistory").addEventListener("click", stepBackOutageHistory);
+outageHistoryEl("refreshOutageHistory").addEventListener("click", loadOutageHistory);
+outageHistoryEl("outageHistoryQuery").addEventListener("input", () => {
+  clearTimeout(outageHistoryUi.timer);
+  outageHistoryUi.request++;
+  outageHistoryUi.page = 1;
+  outageHistoryUi.timer = setTimeout(loadOutageHistory, 180);
+});
+outageHistoryEl("outageHistoryKind").addEventListener("change", () => {
+  outageHistoryUi.page = 1;
+  loadOutageHistory();
+});
+outageHistoryEl("outageHistoryBody").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-id]");
+  if (!button) return;
+  outageHistoryUi.selection = { id: button.dataset.id, kind: button.dataset.kind };
+  loadOutageHistory();
+  outageHistoryDialog.scrollTop = 0;
+  outageHistoryEl("backOutageHistory").focus();
+});
+for (const [id, delta] of [["prevOutageHistory", -1], ["nextOutageHistory", 1]]) {
+  outageHistoryEl(id).addEventListener("click", () => {
+    outageHistoryUi.page += delta;
+    loadOutageHistory();
+    outageHistoryDialog.scrollTop = 0;
+  });
+}

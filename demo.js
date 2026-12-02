@@ -111,6 +111,33 @@
     return { id: group.id, name: group.name, units: groupUnits };
   });
 
+  const demoHistoryAt = Date.now();
+  const demoOutageHistory = ["emergency", "planned"].map((kind) => {
+    const field = kind === "planned" ? "planned" : "outages";
+    const unit = units.find((entry) => entry[field].length);
+    if (!unit) return null;
+    const { id, ...fields } = unit[field][0];
+    const row = { source: unit.sources[0] || unit.name, ...fields };
+    const state = { id, sources: [row] };
+    const events = [
+      { type: "appeared", at: demoHistoryAt - 3600000, state: { id, sources: [{ ...row, appeals: row.appeals + 1 }] } },
+      { type: "changed", at: demoHistoryAt - 600000, state }
+    ];
+    return { id, kind, events, active: true, changedAt: events.at(-1).at, state, sources: [row.source] };
+  }).filter(Boolean);
+
+  function outageHistoryPayload(params) {
+    const kind = params.get("kind");
+    const id = params.get("id");
+    if (id) {
+      const item = demoOutageHistory.find((row) => row.id === id && row.kind === kind);
+      return item ? [200, { item }] : [404, { error: "Отключение не найдено" }];
+    }
+    const query = (params.get("q") || "").trim().replace(/^[№#]\s*/, "");
+    const items = demoOutageHistory.filter((row) => (!kind || row.kind === kind) && row.id.includes(query));
+    return [200, { items, total: items.length, page: 1, pages: 1, lastReport: { planned: demoHistoryAt, emergency: demoHistoryAt } }];
+  }
+
   function outagesPayload(params) {
     const kind = params.get("kind") === "planned" ? "planned" : "emergency";
     const field = kind === "planned" ? "planned" : "outages";
@@ -644,6 +671,7 @@
       case "admin/lenenergo-site":
         if (params.get("options") === "1") return [200, { regions: [{ id: "4", name: "Санкт-Петербург" }, { id: "5", name: "Ленинградская область" }], res: [{ id: "71", name: "Выборгский РЭС" }, { id: "72", name: "Приозерский РЭС" }, { id: "73", name: "Рощинский РЭС" }] }];
         return [200, { ...LENENERGO_DEMO, checkedAt: new Date().toISOString(), query: { reg: params.get("reg"), res: params.get("res"), street: params.get("street"), district: params.get("district") }, steps: [{ url: "https://rosseti-lenenergo.ru/clients/planned_work/ (демо)", status: 200, ms: 640, server: "демо", rows: 3, note: "" }] }];
+      case "admin/outage-history": return outageHistoryPayload(params);
       case "admin/outages-export": return [400, { error: "В демонстрационной версии выгрузка файла недоступна" }];
       case "admin/roles-export": return [400, { error: "В демонстрационной версии выгрузка файла недоступна" }];
       default:

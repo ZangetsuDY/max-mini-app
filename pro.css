@@ -6525,3 +6525,79 @@ html body #woExportButton.is-loading {
   html body #woExportButton { width: 100%; justify-content: center; }
   html body .wo-shift-period input { flex: 1 1 140px; }
 }
+/* Подготовленный архив НДР — последний раздел Центра управления. */
+.prepared-wo-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin: 20px 0 14px;
+}
+.prepared-wo-controls > label {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--text-muted, #9baabd);
+}
+.prepared-wo-controls > select { width: 100%; min-width: 0; }
+.prepared-workorders-panel .wo-export-options { margin: 16px 0; }
+.prepared-workorders-panel .access-heading-copy { overflow-wrap: anywhere; }
+.prepared-wo-departments { margin: 20px 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.prepared-wo-departments-heading { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.prepared-wo-all { display: flex; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 12px; }
+.prepared-wo-unit-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 8px; margin-bottom: 12px; }
+.prepared-wo-unit-group { padding: 10px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+.prepared-wo-unit-group summary { cursor: pointer; color: var(--text); font-size: 13px; }
+.prepared-wo-unit-group summary label { display: inline-flex; align-items: center; gap: 8px; max-width: 90%; }
+.prepared-wo-unit-group > div { display: grid; gap: 8px; margin-top: 12px; }
+.prepared-wo-unit { display: flex; gap: 8px; align-items: center; color: var(--text-2); font-size: 12px; }
+.prepared-wo-unit > span { flex: 1; overflow-wrap: anywhere; }
+.prepared-wo-unit.is-unavailable { opacity: .6; }
+.prepared-wo-unit b { color: var(--text); font: 600 12px var(--mono); }
+.prepared-wo-departments input { accent-color: var(--gold); flex-shrink: 0; }
+@media (max-width: 640px) {
+  .prepared-wo-controls { grid-template-columns: minmax(0, 1fr); }
+  .prepared-wo-controls > button { width: 100%; }
+}
+
+.outage-history-entry, .outage-history-dialog header, #outageHistoryPages {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+}
+.outage-history-entry h2, .outage-history-dialog h2 { margin: 0; color: var(--text); }
+.outage-history-entry p, #outageHistoryInfo { color: var(--text-2); line-height: 1.5; }
+.outage-history-dialog {
+  box-sizing: border-box; width: min(52rem, 95vw); max-height: 90vh; max-height: 90dvh;
+  overflow: auto; overscroll-behavior: contain; margin: auto; padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: #101923;
+  font: inherit; color-scheme: dark;
+}
+.outage-history-dialog::backdrop { background: rgb(3 8 14 / 82%); }
+.outage-history-dialog [hidden] { display: none !important; }
+.outage-history-dialog header, #backOutageHistory { margin-bottom: 1rem; }
+.outage-history-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.outage-history-filters label { flex: 1 1 10rem; display: grid; gap: .35rem; color: var(--text-2); }
+.outage-history-filters input, .outage-history-filters select {
+  min-width: 0; width: 100%; padding: .7rem; border: 1px solid var(--line); border-radius: 6px;
+  background: #080e16; color: var(--text); font: inherit;
+}
+.outage-history-row {
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem; cursor: pointer;
+  width: 100%; text-align: left; padding: .8rem; margin-bottom: .35rem; border: 1px solid var(--line);
+  border-radius: 6px; background: #0c131d; color: var(--text); font: inherit; overflow-wrap: anywhere;
+}
+.outage-history-row:hover, .outage-history-row:focus-visible { border-color: var(--gold); }
+.outage-history-row small { display: block; color: var(--text-2); font-size: .85rem; margin-top: .2rem; }
+.outage-history-state { text-align: right; color: var(--green); }
+.outage-history-state.active { color: var(--gold); }
+.outage-timeline { padding: 0; list-style: none; }
+.outage-timeline li { padding: .9rem; margin-bottom: .75rem; border-left: 2px solid var(--gold); background: #0c131d; }
+.outage-timeline time { display: block; color: var(--text-2); font-size: .9rem; }
+.outage-timeline dl { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; gap: .45rem .8rem; }
+.outage-timeline dt, .outage-timeline del { color: var(--text-2); }
+.outage-timeline dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.outage-timeline del { display: block; }
+@media (max-width: 540px) {
+  .outage-history-entry { align-items: stretch; flex-direction: column; }
+  .outage-history-dialog header { align-items: start; }
+  .outage-history-dialog h2 { font-size: 1.25rem; }
+  .outage-history-filters label { flex-basis: 100%; }
+}

@@ -8,8 +8,8 @@
   />
   <meta name="theme-color" content="#04070b" />
   <title>ПАО «Россети Ленэнерго» — Оперативный портал</title>
-  <link rel="stylesheet" href="style.css?v=20261113-woexport2" />
-  <link rel="stylesheet" href="pro.css?v=20261113-woexport2" />
+  <link rel="stylesheet" href="style.css?v=20261118-prepared-wo2" />
+  <link rel="stylesheet" href="pro.css?v=20261202-outages" />
 </head>
 
 <body class="auth-pending">
@@ -2282,6 +2282,46 @@
           <div class="branch-admin-hint">Проверка ещё не запускалась.</div>
         </div>
       </article>
+      <article id="preparedWorkordersPanel" class="admin-panel prepared-workorders-panel" hidden>
+        <div class="admin-panel-heading access-heading">
+          <div>
+            <span class="micro-label">НДР · АРХИВНЫЙ ПЕРИОД</span>
+            <h2>Выгрузить заготовленный архивный период</h2>
+            <p class="access-heading-copy">
+              Выберите сообщение с TXT-файлом и пометкой «АРХИВНЫЙ ПЕРИОД» из чата НДР.
+              Период берётся из файла или заголовка сообщения, независимо от даты отправки.
+            </p>
+          </div>
+          <button id="preparedWoRefresh" class="secondary-action" type="button">Обновить список</button>
+        </div>
+        <div class="prepared-wo-controls">
+          <label for="preparedWoSelect">Подготовленный архив</label>
+          <select id="preparedWoSelect" class="dispatcher-select" disabled>
+            <option value="">Загрузка списка…</option>
+          </select>
+          <button id="preparedWoDownload" class="primary-action" type="button" disabled><span>Скачать Excel</span></button>
+        </div>
+        <div id="preparedWoDepartments" class="prepared-wo-departments" hidden>
+          <div class="prepared-wo-departments-heading">
+            <strong>Подразделения / РЭС</strong>
+            <button id="preparedWoClearUnits" class="secondary-action" type="button">Снять выбор</button>
+          </div>
+          <label class="prepared-wo-all"><input id="preparedWoAllUnits" type="checkbox" checked /> Все подразделения — весь файл</label>
+          <div id="preparedWoUnitOptions" class="prepared-wo-unit-options"></div>
+          <p class="access-heading-copy">Подразделения связаны с журналами так же, как в обычной выгрузке НДР. Записи без привязки входят только в «Все подразделения».</p>
+        </div>
+        <p id="preparedWoInfo" class="access-heading-copy" aria-live="polite"></p>
+        <div id="preparedWoOptions" class="wo-export-options"></div>
+        <p class="access-heading-copy">Данные, статусы и календарные дни поиска берутся из выбранного TXT. Список проверяет последние 100 сообщений чата НДР.</p>
+        <div id="preparedWoStatus" class="dispatcher-config-status" role="status" aria-live="polite"></div>
+      </article>
+      <article class="admin-panel outage-history-entry">
+        <div>
+          <h2>История отключений</h2>
+          <p>Плановые и аварийные отключения за 45 дней. Поиск по номеру и изменения по сводкам СК-11 OMS.</p>
+        </div>
+        <button id="openOutageHistory" class="secondary-action" type="button">Открыть историю</button>
+      </article>
     </section>
   </main>
 
@@ -2404,6 +2444,28 @@
     <small class="grid-loader-caption">Все права защищены</small>
   </div>
 
+  <dialog id="outageHistoryDialog" class="outage-history-dialog" aria-labelledby="outageHistoryTitle">
+    <header>
+      <h2 id="outageHistoryTitle">История отключений</h2>
+      <button id="closeOutageHistory" class="secondary-action" type="button" aria-label="Закрыть историю">Закрыть</button>
+    </header>
+    <div id="outageHistoryFilters" class="outage-history-filters">
+      <label>Номер отключения<input id="outageHistoryQuery" type="search" inputmode="numeric" placeholder="Например, 12345" /></label>
+      <label>Вид отключения<select id="outageHistoryKind" class="dispatcher-select">
+        <option value="">Все виды</option><option value="emergency">Аварийные</option><option value="planned">Плановые</option>
+      </select></label>
+      <button id="refreshOutageHistory" type="button" class="secondary-action">Обновить</button>
+    </div>
+    <button id="backOutageHistory" class="secondary-action" type="button" hidden>К списку отключений</button>
+    <p id="outageHistoryInfo" role="status"></p>
+    <div id="outageHistoryBody"></div>
+    <nav id="outageHistoryPages" aria-label="Страницы истории" hidden>
+      <button id="prevOutageHistory" class="secondary-action" type="button">Назад</button>
+      <span id="outageHistoryPage"></span>
+      <button id="nextOutageHistory" class="secondary-action" type="button">Далее</button>
+    </nav>
+  </dialog>
+
   <!-- WORKORDER SHIFT REPORT -->
   <div id="woShiftModal" class="modal-backdrop wo-history-backdrop" aria-hidden="true">
     <div class="modal-card wo-history-card wo-shift-card" role="dialog" aria-modal="true" aria-labelledby="woShiftTitle">
@@ -2468,7 +2530,7 @@
     </div>
   </div>
 
-  <script src="demo.js?v=20261113-woexport2"></script>
-  <script src="app.js?v=20261113-woexport2"></script>
+  <script src="demo.js?v=20261202-outages"></script>
+  <script src="app.js?v=20261202-outages"></script>
 </body>
 </html>
