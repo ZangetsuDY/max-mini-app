@@ -119,6 +119,38 @@ test("Составная сводка на границе страниц и до
   assert.deepEqual(item.state.sources[0].extraFields, [["Примечание", "текст <из сводки>"]]);
 });
 
+test("Поиск по любому оборудованию или энергообъекту из истории отключения", async () => {
+  const first = { id: "91235", sources: [
+    { source: "РЭС" }, { source: "Второй РЭС", equipment: "ф.621-18", energyObject: "ПС Берёзовая" }
+  ] };
+  const changed = { id: first.id, sources: [{ source: "РЭС", equipment: "ВЛ-0,4 кВ", energyObject: "ПС Новая" }] };
+  const planned = { id: "91236", sources: [{ source: "РЭС", energyObject: "Ячейка ф.621-18" }] };
+  const unrelated = { id: "91237", sources: [{
+    source: "РЭС ф.621-18", disconnectedObjects: ["ф.621-18"], equipment: "ВЛ-0,6 кВ", createdBy: "Берёзовая"
+  }] };
+  await saveOutageReports("emergency", [
+    { id: "asset-in", at: t + 300_000, records: [first, unrelated] },
+    { id: "asset-edited", at: t + 301_000, records: [changed, unrelated] },
+    { id: "asset-out", at: t + 302_000, records: [unrelated] }
+  ]);
+  await saveOutageReports("planned", [{ id: "asset-planned", at: t + 303_000, records: [planned] }]);
+  const ids = (result) => result.items.map((row) => row.id).sort();
+  for (const q of ["621-18", " Ф. 621 – 18 "]) {
+    const result = await query({ q });
+    assert.deepEqual(ids(result), ["91235", "91236"]);
+    assert.equal(result.total, 2);
+    const historic = result.items.find((row) => row.id === first.id);
+    assert.equal(historic.active, false);
+    assert.deepEqual(historic.match, { field: "equipment", value: "ф.621-18" });
+    assert.equal(result.items.find((row) => row.id === planned.id).match.field, "energyObject");
+  }
+  assert.deepEqual(ids(await query({ q: "621-18", kind: "planned" })), [planned.id]);
+  assert.deepEqual(ids(await query({ q: "березов" })), [first.id]);
+  assert.deepEqual(ids(await query({ q: "вл-0,4 кВ" })), [first.id]);
+  assert.deepEqual(ids(await query({ q: "березов; Ячейка; #91237" })), ["91235", "91236", "91237"]);
+  assert.deepEqual(ids(await query({ q: "несуществующий объект" })), []);
+});
+
 test("Маршрут истории требует доступ в Центр управления", async () => {
   assert.equal((await request({})).status, 401);
   assert.equal((await request({}, "reader")).status, 403);
@@ -140,6 +172,16 @@ test("Архив и карточка доступны читателю мони�
   const path = "http://local/api/outages?archive=1";
   assert.equal((await router.fetch(new Request(path))).status, 401);
   assert.equal((await router.fetch(new Request(path, { headers: { "X-App-Session": headers["X-App-Session"] } }))).status, 401);
+  const today = new Date(Date.now() + 10_800_000).toISOString().slice(0,10);
+  const xlsx = path + "&format=xlsx&from=" + today + "&to=" + today;
+  assert.equal((await router.fetch(new Request(xlsx))).status, 401);
+  assert.equal((await router.fetch(new Request(xlsx, { headers: { "X-App-Session": headers["X-App-Session"] } }))).status, 401);
+  assert.equal((await router.fetch(new Request(path + "&format=xlsx&from=bad&to=bad", { headers }))).status, 400);
+  const download = await router.fetch(new Request(xlsx + "&q=несуществующий&kind=planned&page=2", { headers }));
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get("content-disposition"),/attachment/);
+  assert.match(download.headers.get("content-type"),/spreadsheetml/);
+  assert.equal(Buffer.from(await download.arrayBuffer()).readUInt32LE(0),0x04034b50);
   const list = await router.fetch(new Request(path + "&q=018", { headers }));
   assert.equal(list.status, 200);
   assert.ok((await list.json()).items.some((row) => row.id === "018"));
@@ -149,6 +191,7 @@ test("Архив и карточка доступны читателю мони�
   await setSystemState({ mode: "maintenance", actor: "test" });
   try {
     assert.equal((await router.fetch(new Request(path, { headers }))).status, 503);
+    assert.equal((await router.fetch(new Request(xlsx, { headers }))).status, 503);
   } finally {
     await setSystemState({ mode: "normal", actor: "test" });
   }

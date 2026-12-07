@@ -127,14 +127,15 @@
   }).filter(Boolean);
 
   function outageHistoryPayload(params) {
+    if (params.get("format") === "xlsx") return [400, { error: "Для выгрузки Excel откройте архив в рабочей миниаппе MAX." }];
     const kind = params.get("kind");
     const id = params.get("id");
     if (id) {
       const item = demoOutageHistory.find((row) => row.id === id && row.kind === kind);
       return item ? [200, { item }] : [404, { error: "Отключение не найдено" }];
     }
-    const query = (params.get("q") || "").trim().replace(/^[№#]\s*/, "");
-    const items = demoOutageHistory.filter((row) => (!kind || row.kind === kind) && row.id.includes(query));
+    const search = window.OutageArchiveSearch;
+    const items = search.filter(demoOutageHistory, kind, params.get("q")).map(search.listRow);
     return [200, { items, total: items.length, page: 1, pages: 1, lastReport: { planned: demoHistoryAt, emergency: demoHistoryAt } }];
   }
 

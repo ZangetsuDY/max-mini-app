@@ -6597,12 +6597,24 @@ html body #woExportButton.is-loading {
 .outage-close { flex: none; width: 44px; padding: 0; font-size: 1.5rem; line-height: 1; }
 .outage-history-scroll { min-height: 0; padding: 1.25rem clamp(1rem, 3vw, 2rem); overflow: auto; overscroll-behavior: contain; }
 .outage-history-filters { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; align-items: end; gap: .8rem; }
-.outage-history-filters label { display: grid; gap: .4rem; min-width: 0; font-size: .875rem; color: #bfcedb; }
-.outage-history-filters input, .outage-history-filters select {
+.outage-export-controls label, .outage-history-filters label { display: grid; gap: .4rem; min-width: 0; font-size: .875rem; color: #bfcedb; }
+#outageHistorySearchHint { grid-column: 1 / -1; color: #adbdca; font-size: .8125rem; }
+.outage-export-controls input, .outage-history-filters input, .outage-history-filters select {
   box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: .6rem .8rem;
   background: #0a1119; border: 1px solid #435365; border-radius: 6px; color: #edf2f7; font: inherit; font-size: 1rem;
 }
 .outage-history-dialog :is(button,input,select,summary):focus-visible, .outage-archive-launch:focus-visible { outline: 2px solid #f3cb78; outline-offset: 2px; }
+.outage-export-box { margin-top: 1rem; border: 1px solid #354555; border-radius: 8px; background: #131f2b; }
+.outage-export-box summary { cursor: pointer; color: #b7deef; padding: .8rem 1rem; font-weight: 650; }
+.outage-export-box form { padding: 0 1rem 1rem; }
+.outage-export-box p { margin: 0 0 .75rem; font-size: .875rem; color: #bfcedb; }
+.outage-export-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: .75rem; align-items: end; }
+#outageExportStatus:not(:empty) { margin: .75rem 0 0; }
+#outageExportStatus:empty { display: none; }
+@media (max-width: 600px) {
+  .outage-export-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .outage-export-controls button { grid-column: 1 / -1; }
+}
 #outageHistoryInfo { margin: 1.3rem 0 .7rem; font-size: 1rem; font-weight: 650; color: #dce5ee; }
 #outageHistoryInfo:empty { display: none; }
 .outage-columns, .outage-history-row {
@@ -6618,6 +6630,7 @@ html body #woExportButton.is-loading {
 .outage-identity { min-width: 0; overflow-wrap: anywhere; }
 .outage-identity strong { display: block; font-size: 1.03rem; font-variant-numeric: tabular-nums; }
 .outage-identity small { display: block; margin-top: .2rem; font-size: .875rem; color: #adbdca; }
+.outage-identity .outage-search-match { color: #a4d5ec; }
 .outage-kind { font-size: .875rem; color: #c8d6e4; }
 .outage-state {
   justify-self: start; width: fit-content; display: inline-flex; align-items: center; gap: .45rem;

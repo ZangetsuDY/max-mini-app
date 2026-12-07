@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#04070b" />
   <title>ПАО «Россети Ленэнерго» — Оперативный портал</title>
   <link rel="stylesheet" href="style.css?v=20261118-prepared-wo2" />
-  <link rel="stylesheet" href="pro.css?v=20261202-monitor-archive" />
+  <link rel="stylesheet" href="pro.css?v=20261207-outage-search" />
 </head>
 
 <body class="auth-pending">
@@ -2450,12 +2450,25 @@
     </header>
     <div id="outageHistoryScroll" class="outage-history-scroll">
       <div id="outageHistoryFilters" class="outage-history-filters">
-        <label for="outageHistoryQuery">Номер отключения<input id="outageHistoryQuery" type="search" inputmode="numeric" placeholder="Поиск по номеру" /></label>
+        <label for="outageHistoryQuery">Номер, оборудование или энергообъект<input id="outageHistoryQuery" type="search" placeholder="Например, ф.621-18" aria-describedby="outageHistorySearchHint" /></label>
         <label for="outageHistoryKind">Вид отключения<select id="outageHistoryKind" class="dispatcher-select">
           <option value="">Все виды</option><option value="emergency">Аварийные</option><option value="planned">Плановые</option>
         </select></label>
         <button id="refreshOutageHistory" class="outage-action" type="button">Обновить</button>
+        <small id="outageHistorySearchHint">Можно ввести часть названия или несколько значений через точку с запятой.</small>
       </div>
+      <details id="outageExportBox" class="outage-export-box">
+        <summary>Выгрузить архив в Excel</summary>
+        <form id="outageExportForm">
+          <p>Все аварийные и плановые отключения за выбранные даты по Москве, включая обе границы периода.</p>
+          <div class="outage-export-controls">
+            <label>С<input id="outageExportFrom" type="date" required /></label>
+            <label>По<input id="outageExportTo" type="date" required /></label>
+            <button type="submit" id="outageExportDownload" class="outage-action">Скачать Excel</button>
+          </div>
+          <p id="outageExportStatus" role="status"></p>
+        </form>
+      </details>
       <button id="backOutageHistory" class="outage-action" type="button" hidden>К списку</button>
       <p id="outageHistoryInfo" role="status"></p>
       <div id="outageHistoryBody"></div>
@@ -2531,7 +2544,8 @@
     </div>
   </div>
 
-  <script src="demo.js?v=20261202-monitor-archive"></script>
-  <script src="app.js?v=20261202-monitor-archive"></script>
+  <script src="shared/outage-search.js?v=20261207"></script>
+  <script src="demo.js?v=20261207-outage-search"></script>
+  <script src="app.js?v=20261207-outage-search"></script>
 </body>
 </html>

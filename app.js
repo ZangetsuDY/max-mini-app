@@ -14307,7 +14307,8 @@ function renderOutageTimeline(item) {
 
 function renderOutageList(data) {
   const rows = data.items.map((row) => `<button type="button" class="outage-history-row" data-id="${escapeHtml(row.id)}" data-kind="${escapeHtml(row.kind)}">
-    <span class="outage-identity"><strong>№ ${escapeHtml(row.id)}</strong><small>${escapeHtml(row.sources.join(" / "))}</small></span>
+    <span class="outage-identity"><strong>№ ${escapeHtml(row.id)}</strong><small>${escapeHtml(row.sources.join(" / "))}</small>
+      ${row.match ? `<small class="outage-search-match">${outageHistoryFields[row.match.field]} в сводке · ${escapeHtml(row.match.value)}</small>` : ""}</span>
     <span class="outage-kind kind-${row.kind}">${outageHistoryKinds[row.kind]}</span>
     ${outageStateBadge(row.active)}
     <time>${outageHistoryDate.format(row.changedAt)}</time><i class="outage-chevron" aria-hidden="true"></i>
@@ -14317,7 +14318,7 @@ function renderOutageList(data) {
     `<span>${kind === "planned" ? "Плановые" : "Аварийные"} · ${outageHistoryDate.format(at)}</span>`
   );
   const summary = updated.length ? `<footer class="outage-feed-times"><b>Последние сводки · МСК</b>${updated.join("")}</footer>` : "";
-  const empty = updated.length ? "Проверьте номер или выберите другой вид отключения." : "Здесь появятся отключения из полных сводок MAX.";
+  const empty = updated.length ? "Попробуйте другую часть номера или названия либо измените вид отключения." : "Здесь появятся отключения из полных сводок MAX.";
   return (rows ? heading + rows : `<div class="outage-empty">${empty}</div>`) + summary;
 }
 
@@ -14332,6 +14333,7 @@ async function loadOutageHistory(restoreSelection = null) {
   outageHistoryEl("outageHistoryTitle").textContent = selection ? `${outageHistoryKinds[selection.kind]} отключение № ${selection.id}` : "Архив отключений";
   outageHistoryEl("outageHistoryPeriod").textContent = selection ? "Карточка отключения" : "Последние 45 дней";
   outageHistoryEl("outageHistoryFilters").hidden = Boolean(selection);
+  outageHistoryEl("outageExportBox").hidden = Boolean(selection);
   outageHistoryEl("backOutageHistory").hidden = !selection;
   outageHistoryEl("outageHistoryPages").hidden = true;
   body.replaceChildren();
@@ -14386,9 +14388,55 @@ function stepBackOutageHistory() {
   } else outageHistoryDialog.close();
 }
 
+function setOutageExportDates() {
+  const from = outageHistoryEl("outageExportFrom");
+  const to = outageHistoryEl("outageExportTo");
+  const min = woIsoDay(-44), max = woIsoDay();
+  from.min = to.min = min;
+  from.max = to.max = max;
+  if (!from.value || from.value < min || from.value > max) from.value = woIsoDay(-6);
+  if (!to.value || to.value < min || to.value > max) to.value = max;
+}
+
+outageHistoryEl("outageExportForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = outageHistoryEl("outageExportDownload");
+  const status = outageHistoryEl("outageExportStatus");
+  if (button.disabled || !hasPanelAccess("monitoring")) return;
+  const from = outageHistoryEl("outageExportFrom").value;
+  const to = outageHistoryEl("outageExportTo").value;
+  if (from > to) {
+    status.textContent = "Дата начала должна быть раньше даты окончания или совпадать с ней.";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Формируем книгу…";
+  try {
+    const params = new URLSearchParams({ archive: "1", format: "xlsx", from, to });
+    const response = await fetch(`${API_OUTAGES}?${params}`, {
+      credentials: "include", cache: "no-store", headers: { ...getSessionHeaders(), "X-Max-Init-Data": getMaxInitData() }
+    });
+    if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || "Не удалось сформировать Excel.");
+    const url = URL.createObjectURL(await response.blob());
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `Архив_отключений_${from}_${to}.xlsx`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    status.textContent = "Файл готов к скачиванию.";
+  } catch (error) {
+    status.textContent = error.message || "Не удалось скачать Excel.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
 outageHistoryEl("openOutageHistory").addEventListener("click", () => {
   if (!hasPanelAccess("monitoring")) return;
   outageHistoryEl("outageHistoryKind").value = selectedOutageKind || "";
+  setOutageExportDates();
   outageHistoryDialog.showModal();
   outageHistoryEl("outageHistoryScroll").scrollTop = 0;
   outageHistoryEl("outageHistoryTitle").focus();

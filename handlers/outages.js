@@ -1,4 +1,4 @@
-import { getOutageHistory } from "../lib/outage-history.js";
+import { getOutageHistory, getOutagePeriodData, outageExportPeriod } from "../lib/outage-history.js";
 import {
   validateMaxInitData,
   getSession
@@ -144,6 +144,18 @@ export default {
     try {
       const url = new URL(request.url);
       if (url.searchParams.get("archive") === "1") {
+        if (url.searchParams.get("format") === "xlsx") {
+          const period = outageExportPeriod(url.searchParams.get("from"), url.searchParams.get("to"));
+          if (!period) return json({ error: "Выберите даты по порядку в пределах последних 45 календарных дней по Москве." }, 400);
+          const { buildOutageHistoryWorkbook } = await import("../lib/outage-history-workbook.js");
+          const workbook = buildOutageHistoryWorkbook(await getOutagePeriodData(period));
+          const name = `Архив_отключений_${period.from}_${period.to}.xlsx`;
+          return new Response(workbook, { headers: {
+            "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "Content-Disposition": `attachment; filename="outages_${period.from}_${period.to}.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,
+            "Cache-Control": "no-store"
+          } });
+        }
         const result = await getOutageHistory(url.searchParams);
         return result.item === null
           ? json({ error: "Отключение не найдено за последние 45 дней" }, 404)
