@@ -41,6 +41,16 @@ export default {
     const auth = await requireDeveloper(request);
     if (auth.error) return auth.error;
 
+    if (new URL(request.url).searchParams.get("type") === "avr") {
+      const { getAvrChat, saveAvrChat } = await import("../../lib/avr-config.js");
+      try {
+        if (request.method === "GET") return json({chatId:await getAvrChat()});
+        if (request.method !== "POST") return json({error:"Method not allowed"},405);
+        const body = await request.json();
+        return json({chatId:await saveAvrChat(body?.chatId)});
+      } catch (error) { return json({error:error.message || "Не удалось прочитать или сохранить ID чата"},400); }
+    }
+
     if (request.method === "GET") {
       try {
         const [config, divisions] = await Promise.all([

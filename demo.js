@@ -634,6 +634,18 @@
     if (path === "me") return isLoggedIn() ? [200, { authenticated: true, user: DEMO_USER }] : [401, { authenticated: false }];
     if (!isLoggedIn()) return [401, { error: "Требуется авторизация" }];
 
+    if (params.get("type") === "avr" && path === "excel-exports") {
+      return [400, { error: "Для формирования отчёта из чата откройте рабочую миниаппу MAX." }];
+    }
+    if (params.get("type") === "avr" && path === "admin/excel-export-config") {
+      if (method === "POST") {
+        const value = String(body?.chatId || "").trim();
+        if (value && !/^-?[1-9]\d{0,18}$/.test(value)) return [400,{error:"Введите числовой ID чата MAX."}];
+        sessionStorage.setItem("demo-avr-chat",value);
+      }
+      return [200, {chatId:sessionStorage.getItem("demo-avr-chat") || ""}];
+    }
+
     switch (path) {
       case "heartbeat": return [200, { ok: true }];
       case "system": return [200, systemState()];

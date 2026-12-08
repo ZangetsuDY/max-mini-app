@@ -2230,6 +2230,7 @@ function navigateAdmin() {
   }
 
   setView("admin");
+  renderAdminNavigation();
   stopAdminRefresh();
   loadAdminDashboard();
   // Центр управления не обновляется по таймеру: это защищает
@@ -2367,6 +2368,7 @@ async function navigateExcelExports() {
     return;
   }
   setView("excel-exports");
+  enterAvrExport();
   setExcelPreviewOpen(false);
   excelPreviewPayload = null;
   if (excelEmergencyRowCount) excelEmergencyRowCount.textContent = "—";
@@ -7206,6 +7208,10 @@ function renderAdminDashboard(
     excelExportManagementPanel.hidden =
       !Boolean(payload.canManageRoles);
   }
+
+  document.getElementById("avrChatPanel").hidden = !payload.canManageRoles;
+  if (payload.canManageRoles) loadAvrChatSetting();
+  renderAdminNavigation();
 
   const rolesExportPanel = document.getElementById("rolesExportPanel");
   if (rolesExportPanel) {
@@ -13781,82 +13787,143 @@ branchAdminEls.save?.addEventListener("click", async () => {
 });
 
 
-/* =========================================================
-   ЦЕНТР УПРАВЛЕНИЯ · СВОРАЧИВАЕМЫЕ РАЗДЕЛЫ
-   Заголовок раздела сворачивает/разворачивает его; состояние
-   запоминается на устройстве. По умолчанию открыты только
-   «Состояние системы» и «Активность пользователей».
-   ========================================================= */
-(function setupCollapsibleAdminPanels() {
-  const STORAGE_KEY = "le_admin_collapsed_v1";
-  const DEFAULT_OPEN = new Set(["Состояние системы", "Активность пользователей"]);
-  const view = document.getElementById("adminView");
-  if (!view) return;
-
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { saved = null; }
-  const state = saved && typeof saved === "object" ? saved : {};
-  const persist = () => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
-  };
-
-  const panels = [...view.querySelectorAll(".admin-panel")]
-    .filter((panel) => panel.querySelector(":scope > .admin-panel-heading h2"));
-
-  panels.forEach((panel) => {
-    const heading = panel.querySelector(":scope > .admin-panel-heading");
-    const title = heading.querySelector("h2").textContent.trim();
-    panel.dataset.collapseKey = title;
-    panel.classList.add("is-collapsible");
-
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "admin-collapse-toggle";
-    toggle.setAttribute("aria-label", `Свернуть или развернуть: ${title}`);
-    toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>';
-    heading.prepend(toggle);
-
-    const collapsed = title in state ? Boolean(state[title]) : !DEFAULT_OPEN.has(title);
-    setCollapsed(panel, collapsed);
-
-    heading.addEventListener("click", (event) => {
-      // Кнопки, поля и списки внутри заголовка работают как обычно.
-      if (event.target.closest("button, select, input, textarea, a, label") &&
-          !event.target.closest(".admin-collapse-toggle")) return;
-      const next = !panel.classList.contains("is-collapsed");
-      setCollapsed(panel, next);
-      state[title] = next;
-      persist();
-    });
-  });
-
-  function setCollapsed(panel, collapsed) {
-    panel.classList.toggle("is-collapsed", collapsed);
-    panel.querySelector(".admin-collapse-toggle")?.setAttribute("aria-expanded", String(!collapsed));
+const adminSections = [
+  ["system", "Система", [["Состояние системы", ".system-control-panel"]]],
+  [
+    "people",
+    "Пользователи",
+    [
+      ["Активность", ".sessions-panel"],
+      ["Роли и права", "#accessManagementPanel", true],
+    ],
+  ],
+  [
+    "sources",
+    "Чаты и источники",
+    [
+      ["Отчеты АВР ЛЭ", "#avrChatPanel", true],
+      ["Чаты филиалов", "#branchChatsManagementPanel", true],
+      ["Сайт плановых работ", "#lenenergoSitePanel", true],
+    ],
+  ],
+  [
+    "structure",
+    "Подразделения",
+    [
+      ["Активные отключения", "#outageManagementPanel", true],
+      ["РЭС и районы", "#dispatcherSourceManagementPanel", true],
+      ["Источники НДР", "#dispatcherWorkordersManagementPanel", true],
+      ["Иерархия ролей", "#dispatcherHierarchyManagementPanel", true],
+      ["Сводные подразделения", "#executiveTableManagementPanel", true],
+      ["Карта", "#executiveMapManagementPanel", true],
+    ],
+  ],
+  [
+    "exports",
+    "Выгрузки",
+    [
+      ["Отключения", ".outages-export-panel:not([id])"],
+      ["Роли", "#rolesExportPanel", true],
+      ["Шаблон Excel", "#excelExportManagementPanel", true],
+      ["Архив НДР", "#preparedWorkordersPanel", true],
+    ],
+  ],
+];
+const adminNavGroups = [];
+let adminGroup = "system",
+  adminNavUser = "";
+function renderAdminNavigation() {
+  const developer = Boolean(currentUser?.isDeveloper);
+  if (adminNavUser !== currentUser?.username) {
+    adminGroup = "system";
+    adminNavUser = currentUser?.username || "";
+    adminNavGroups.forEach((g) => (g.selected = 0));
   }
-
-  // Панель «свернуть / развернуть все» над разделами.
-  const bar = document.createElement("div");
-  bar.className = "admin-collapse-bar";
-  bar.innerHTML = `
-    <span>Разделы центра управления</span>
-    <div>
-      <button type="button" class="secondary-action" data-admin-collapse="open">Развернуть все</button>
-      <button type="button" class="secondary-action" data-admin-collapse="close">Свернуть все</button>
-    </div>`;
-  view.querySelector(".admin-layout")?.before(bar);
-  bar.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-admin-collapse]");
-    if (!button) return;
-    const collapse = button.dataset.adminCollapse === "close";
-    panels.forEach((panel) => {
-      setCollapsed(panel, collapse);
-      state[panel.dataset.collapseKey] = collapse;
+  for (const group of adminNavGroups) {
+    const allowed = group.entries.filter((e) => !e.dev || developer);
+    const active = group.id === adminGroup && allowed.length > 0;
+    group.tab.hidden = !allowed.length;
+    group.tab.setAttribute("aria-selected", String(active));
+    group.tab.tabIndex = active ? 0 : -1;
+    group.page.hidden = !active;
+    group.picker.hidden = allowed.length < 2;
+    if (!allowed.some((e) => e.index === group.selected)) group.selected = allowed[0]?.index;
+    for (const entry of group.entries) {
+      entry.option.hidden = entry.dev && !developer;
+      entry.wrapper.hidden = entry.index !== group.selected || (entry.dev && !developer);
+    }
+    group.select.value = String(group.selected ?? "");
+  }
+}
+(function setupAdminNavigation() {
+  const view = document.getElementById("adminView");
+  const layout = view.querySelector(".admin-layout"),
+    stats = view.querySelector(".admin-stats");
+  const nav = document.createElement("nav");
+  nav.className = "control-tabs";
+  nav.setAttribute("role", "tablist");
+  nav.setAttribute("aria-label", "Разделы центра управления");
+  stats.before(nav);
+  const pages = document.createElement("div");
+  pages.className = "control-pages";
+  nav.after(pages);
+  for (const [id, label, entries] of adminSections) {
+    const tab = document.createElement("button"),
+      page = document.createElement("section");
+    tab.type = "button";
+    tab.id = "control-tab-" + id;
+    tab.textContent = label;
+    tab.setAttribute("role", "tab");
+    page.id = "control-page-" + id;
+    page.setAttribute("role", "tabpanel");
+    page.setAttribute("aria-labelledby", tab.id);
+    tab.setAttribute("aria-controls", page.id);
+    nav.append(tab);
+    pages.append(page);
+    const picker = document.createElement("label"),
+      select = document.createElement("select");
+    picker.className = "control-picker";
+    picker.append("Настройка", select);
+    page.append(picker);
+    const group = { id, tab, page, picker, select, entries: [], selected: 0 };
+    adminNavGroups.push(group);
+    if (id === "system") page.append(stats);
+    entries.forEach(([title, selector, dev = false], index) => {
+      const panel = view.querySelector(selector);
+      const wrapper = document.createElement("div");
+      page.append(wrapper);
+      wrapper.append(panel);
+      const option = new Option(title, String(index));
+      select.add(option);
+      group.entries.push({ index, dev, option, wrapper });
     });
-    persist();
+    tab.addEventListener("click", () => {
+      adminGroup = id;
+      renderAdminNavigation();
+    });
+    select.addEventListener("change", () => {
+      group.selected = Number(select.value);
+      renderAdminNavigation();
+    });
+  }
+  layout.remove();
+  nav.addEventListener("keydown", (event) => {
+    const tabs = adminNavGroups.map((g) => g.tab).filter((tab) => !tab.hidden);
+    const pos = tabs.indexOf(event.target);
+    if (pos < 0) return;
+    const target = {
+      Home: 0,
+      End: tabs.length - 1,
+      ArrowRight: (pos + 1) % tabs.length,
+      ArrowLeft: (pos + tabs.length - 1) % tabs.length,
+    }[event.key];
+    if (target == null) return;
+    event.preventDefault();
+    tabs[target].click();
+    tabs[target].focus();
   });
+  renderAdminNavigation();
 })();
-
 
 /* =========================================================
    ЦЕНТР УПРАВЛЕНИЯ · ДОСТУП К САЙТУ ПЛАНОВЫХ РАБОТ
@@ -14486,3 +14553,224 @@ for (const [id, delta] of [["prevOutageHistory", -1], ["nextOutageHistory", 1]])
     outageHistoryEl("outageHistoryScroll").scrollTop = 0;
   });
 }
+
+/* Почасовые отчёты АВР */
+const avrEl = (id) => document.getElementById(id);
+let avrChatOwner = "",
+  avrChatDirty = false,
+  avrChatTicket = 0;
+async function loadAvrChatSetting() {
+  const who = currentUser?.username;
+  if (!who || !currentUser.isDeveloper) return;
+  if (avrChatOwner !== who) {
+    avrChatOwner = who;
+    avrChatDirty = false;
+    avrEl("avrChatId").value = "";
+    avrEl("avrSaveChat").disabled = true;
+  }
+  if (avrChatDirty) return;
+  const ticket = ++avrChatTicket;
+  try {
+    const reply = await fetch(API_ADMIN_EXCEL_EXPORT_CONFIG + "?type=avr", {
+      headers: getSessionHeaders(),
+      cache: "no-store",
+    });
+    const data = await reply.json();
+    if (ticket !== avrChatTicket || currentUser?.username !== who || avrChatDirty) return;
+    if (!reply.ok) throw new Error(data.error);
+    avrEl("avrChatId").value = data.chatId || "";
+    avrEl("avrChatStatus").textContent = data.chatId ? "ID чата сохранён." : "Чат пока не подключён.";
+    avrEl("avrSaveChat").disabled = false;
+  } catch (e) {
+    if (ticket === avrChatTicket) avrEl("avrChatStatus").textContent = e.message;
+  }
+}
+avrEl("avrChatId").addEventListener("input", () => {
+  avrChatDirty = true;
+  avrChatTicket++;
+  avrEl("avrSaveChat").disabled = false;
+  avrEl("avrChatStatus").textContent = "Есть несохранённые изменения.";
+});
+avrEl("avrChatForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentUser?.isDeveloper || avrEl("avrSaveChat").disabled) return;
+  const ticket = ++avrChatTicket,
+    who = currentUser.username;
+  avrEl("avrSaveChat").disabled = true;
+  try {
+    const reply = await fetch(API_ADMIN_EXCEL_EXPORT_CONFIG + "?type=avr", {
+      method: "POST",
+      headers: { ...getSessionHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ chatId: avrEl("avrChatId").value.trim() }),
+    });
+    const data = await reply.json();
+    if (!reply.ok) throw new Error(data.error);
+    if (ticket !== avrChatTicket || currentUser?.username !== who) return;
+    avrChatDirty = false;
+    avrEl("avrChatId").value = data.chatId;
+    avrEl("avrChatStatus").textContent = data.chatId ? "ID чата сохранён." : "Привязка чата удалена.";
+  } catch (err) {
+    if (ticket === avrChatTicket) avrEl("avrChatStatus").textContent = err.message;
+  } finally {
+    if (ticket === avrChatTicket) avrEl("avrSaveChat").disabled = false;
+  }
+});
+
+let avrTask = null,
+  avrTimer,
+  avrGeneration = 0;
+const avrStoreKey = () => "avr-export:" + currentUser?.username;
+function rememberAvr(job) {
+  avrTask = job;
+  try {
+    if (job) sessionStorage.setItem(avrStoreKey(), JSON.stringify(job));
+    else sessionStorage.removeItem(avrStoreKey());
+  } catch {}
+}
+function avrButtons(busy, ready = false) {
+  avrEl("avrBuild").disabled = busy;
+  for (const id of ["avrFrom", "avrTo", "avrFromTime", "avrToTime"]) avrEl(id).disabled = busy;
+  avrEl("avrDownload").hidden = !ready;
+}
+function handleAvrJob(data) {
+  if (data.state === "error") throw new Error(data.error || "Не удалось сформировать отчёт.");
+  rememberAvr({ id: data.id, from: data.from, to: data.to, fromTime: data.fromTime, toTime: data.toTime });
+  if (data.state === "ready") {
+    avrButtons(false, true);
+    avrEl("avrProgress").textContent =
+      `Готово. Сообщений: ${data.messages}, отчётов: ${data.reports}. Файл доступен для скачивания 30 минут.`;
+    return;
+  }
+  avrButtons(true);
+  avrEl("avrProgress").textContent = [
+    data.stage,
+    data.messages != null ? "Сообщений: " + data.messages : "",
+    data.total != null ? "Вложений XLSX: " + data.done + " из " + data.total : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  avrTimer = setTimeout(pollAvrJob, 1500);
+}
+async function pollAvrJob() {
+  clearTimeout(avrTimer);
+  if (!avrTask || currentView !== "excel-exports" || !hasPanelAccess("excel-exports")) return;
+  const seq = avrGeneration,
+    who = currentUser.username;
+  try {
+    const reply = await fetch(API_EXCEL_EXPORTS + "?type=avr&job=" + encodeURIComponent(avrTask.id), {
+      headers: getSessionHeaders(),
+      cache: "no-store",
+    });
+    const data = await reply.json();
+    if (seq !== avrGeneration || currentUser?.username !== who) return;
+    if (!reply.ok) {
+      if (reply.status >= 500) throw new TypeError(data.error || "Сервер временно недоступен.");
+      throw new Error(data.error || "Задание недоступно.");
+    }
+    handleAvrJob(data);
+  } catch (e) {
+    if (seq !== avrGeneration || currentUser?.username !== who) return;
+    if (e instanceof TypeError || e instanceof SyntaxError) {
+      avrEl("avrProgress").textContent = "Проверяем связь с сервером…";
+      avrTimer = setTimeout(pollAvrJob, 4000);
+    } else {
+      rememberAvr(null);
+      avrButtons(false);
+      avrEl("avrProgress").textContent = e.message;
+    }
+  }
+}
+function enterAvrExport() {
+  clearTimeout(avrTimer);
+  avrGeneration++;
+  try {
+    avrTask = JSON.parse(sessionStorage.getItem(avrStoreKey()) || "null");
+  } catch {
+    avrTask = null;
+  }
+  const today = woIsoDay();
+  for (const id of ["avrFrom", "avrTo"]) avrEl(id).max = today;
+  if (avrTask) {
+    avrEl("avrFrom").value = avrTask.from;
+    avrEl("avrTo").value = avrTask.to;
+    avrEl("avrFromTime").value = avrTask.fromTime;
+    avrEl("avrToTime").value = avrTask.toTime;
+    avrButtons(true);
+    pollAvrJob();
+  } else {
+    avrEl("avrFrom").value = avrEl("avrFrom").value || today;
+    avrEl("avrTo").value = avrEl("avrTo").value || today;
+    avrButtons(false);
+    avrEl("avrProgress").textContent = "";
+  }
+}
+avrEl("avrReportForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (avrEl("avrBuild").disabled || !hasPanelAccess("excel-exports")) return;
+  const from = avrEl("avrFrom").value,
+    to = avrEl("avrTo").value;
+  const fromTime = avrEl("avrFromTime").value,
+    toTime = avrEl("avrToTime").value;
+  if (from + "T" + fromTime > to + "T" + toTime) {
+    avrEl("avrProgress").textContent = "Начало периода позже окончания.";
+    return;
+  }
+  const seq = ++avrGeneration,
+    who = currentUser.username;
+  clearTimeout(avrTimer);
+  rememberAvr(null);
+  avrButtons(true);
+  avrEl("avrProgress").textContent = "Запрашиваем сообщения чата…";
+  try {
+    const reply = await fetch(
+      API_EXCEL_EXPORTS + "?" + new URLSearchParams({ type: "avr", from, to, fromTime, toTime }),
+      { method: "POST", headers: getSessionHeaders(), cache: "no-store" },
+    );
+    const data = await reply.json();
+    if (seq !== avrGeneration || currentUser?.username !== who) return;
+    if (!reply.ok) throw new Error(data.error);
+    handleAvrJob(data);
+  } catch (err) {
+    if (seq === avrGeneration && currentUser?.username === who) {
+      avrButtons(false);
+      avrEl("avrProgress").textContent = err.message;
+    }
+  }
+});
+for (const id of ["avrFrom", "avrTo", "avrFromTime", "avrToTime"])
+  avrEl(id).addEventListener("input", () => {
+    if (!avrEl("avrBuild").disabled) {
+      rememberAvr(null);
+      avrButtons(false);
+      avrEl("avrProgress").textContent = "";
+    }
+  });
+avrEl("avrDownload").addEventListener("click", async () => {
+  if (!avrTask || !hasPanelAccess("excel-exports")) return;
+  const job = avrTask,
+    who = currentUser.username,
+    button = avrEl("avrDownload");
+  button.disabled = true;
+  try {
+    const reply = await fetch(
+      API_EXCEL_EXPORTS + "?" + new URLSearchParams({ type: "avr", job: job.id, download: "1" }),
+      { headers: getSessionHeaders(), cache: "no-store" },
+    );
+    if (!reply.ok) throw new Error((await reply.json()).error);
+    const blob = await reply.blob();
+    if (who !== currentUser?.username || avrTask?.id !== job.id) return;
+    const url = URL.createObjectURL(blob),
+      a = document.createElement("a");
+    a.href = url;
+    a.download = `Отчеты_АВР_ЛЭ_${job.from}_${job.fromTime.replace(":", "-")}_${job.to}_${job.toTime.replace(":", "-")}.xlsx`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    if (currentUser?.username === who) avrEl("avrProgress").textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+

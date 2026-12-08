@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#04070b" />
   <title>ПАО «Россети Ленэнерго» — Оперативный портал</title>
   <link rel="stylesheet" href="style.css?v=20261118-prepared-wo2" />
-  <link rel="stylesheet" href="pro.css?v=20261207-outage-search" />
+  <link rel="stylesheet" href="pro.css?v=20261208-avr" />
 </head>
 
 <body class="auth-pending">
@@ -1549,12 +1549,28 @@
           <div>
             <span class="micro-label">ОТЧЁТНОСТЬ · XLSX</span>
             <h1>Excel выгрузки</h1>
-            <p>Готовые оперативные отчёты формируются по шаблонам, настроенным в центре управления системой.</p>
+            <p>Выберите почасовые отчёты АВР за период или текущую сводку аварийных отключений.</p>
           </div>
           <div class="excel-export-hero-mark" aria-hidden="true">
-            <span>XLSX</span><strong>01</strong><small>доступная форма</small>
+            <span>XLSX</span><strong>02</strong><small>формы выгрузки</small>
           </div>
         </div>
+
+        <article class="excel-export-product glass-panel avr-report-card" aria-labelledby="avrReportHeading">
+          <div class="excel-export-product-head"><div>
+            <h2 id="avrReportHeading">Отчеты АВР ЛЭ</h2>
+            <p>Почасовые сводки 6–20 и 35–110 кВ. Период определяется по времени публикации в чате MAX, по Москве.</p>
+          </div></div>
+          <form id="avrReportForm" class="avr-controls">
+            <label>С даты<input id="avrFrom" type="date" required></label>
+            <label>С времени<input id="avrFromTime" type="time" value="00:00" required></label>
+            <label>По дату<input id="avrTo" type="date" required></label>
+            <label>По время<input id="avrToTime" type="time" value="23:59" required></label>
+            <button type="submit" class="primary-action" id="avrBuild">Сформировать отчёт</button>
+            <button type="button" class="secondary-action" id="avrDownload" hidden>Скачать Excel</button>
+          </form>
+          <p id="avrProgress" class="avr-status" role="status"></p>
+        </article>
 
         <article class="excel-export-product glass-panel">
           <div class="excel-export-product-head">
@@ -1729,8 +1745,7 @@
           <span class="micro-label">ДОСТУП РАЗРАБОТЧИКА</span>
           <h1>Центр управления системой</h1>
           <p>
-            Управление эксплуатационным режимом Mini App
-            и контроль пользовательских сессий.
+            Режим работы, пользователи, источники данных и отчётность.
           </p>
         </div>
 
@@ -2221,6 +2236,16 @@
         <div id="dispatcherWorkordersConfigList" class="dispatcher-config-list"></div>
       </article>
 
+      <article id="avrChatPanel" class="admin-panel" hidden>
+        <div class="admin-panel-heading"><div><h2>Отчеты АВР ЛЭ</h2></div></div>
+        <p>Укажите чат MAX с почасовыми Excel-файлами АВР. Боту миниаппы нужен доступ к сообщениям и вложениям этого чата.</p>
+        <form id="avrChatForm" class="avr-controls">
+          <label>ID чата MAX<input id="avrChatId" type="text" autocomplete="off" spellcheck="false" placeholder="Например, -123456789" maxlength="20"></label>
+          <button type="submit" class="primary-action" id="avrSaveChat" disabled>Сохранить ID чата</button>
+        </form>
+        <p id="avrChatStatus" class="avr-status" role="status"></p>
+      </article>
+
       <article id="branchChatsManagementPanel" class="admin-panel branch-chats-management" hidden>
         <div class="admin-panel-heading access-heading">
           <div>
@@ -2545,7 +2570,7 @@
   </div>
 
   <script src="shared/outage-search.js?v=20261207"></script>
-  <script src="demo.js?v=20261207-outage-search"></script>
-  <script src="app.js?v=20261207-outage-search"></script>
+  <script src="demo.js?v=20261208-avr"></script>
+  <script src="app.js?v=20261208-avr"></script>
 </body>
 </html>

@@ -66,9 +66,80 @@ async function requireAccess(request) {
   return { access };
 }
 
+async function avrResponse(request, params, username) {
+  const { getAvrChat } = await import("../lib/avr-config.js");
+  const chatId = await getAvrChat();
+  if (!chatId)
+    return json(
+      { error: "Укажите ID чата «Отчеты АВР ЛЭ» в центре управления, во вкладке «Чаты и источники»." },
+      409,
+    );
+  const { getAvrJob, startAvrJob } = await import("../lib/avr-jobs.js");
+  let job;
+  if (request.method === "POST") {
+    const { avrPeriod } = await import("../lib/avr-source.js");
+    const period = avrPeriod(
+      params.get("from"),
+      params.get("to"),
+      Date.now(),
+      params.get("fromTime") ?? "00:00",
+      params.get("toTime") ?? "23:59",
+    );
+    if (!period)
+      return json(
+        { error: "Выберите даты по порядку, заканчивая сегодняшним или более ранним днём по Москве." },
+        400,
+      );
+    try {
+      job = startAvrJob(username, chatId, period);
+    } catch (error) {
+      return json({ error: error.message }, 409);
+    }
+  } else {
+    job = getAvrJob(params.get("job"), username, chatId);
+    if (!job)
+      return json({ error: "Задание недоступно или срок скачивания истёк. Сформируйте отчёт заново." }, 404);
+    if (params.get("download") === "1") {
+      if (job.state !== "ready") return json({ error: job.error || "Книга ещё формируется." }, 409);
+      const name =
+        "Отчеты_АВР_ЛЭ_" +
+        job.period.from +
+        "_" +
+        job.period.fromTime.replace(":", "-") +
+        "_" +
+        job.period.to +
+        "_" +
+        job.period.toTime.replace(":", "-") +
+        ".xlsx";
+      return new Response(job.output, {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="avr.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+  }
+  return json(
+    {
+      id: job.id,
+      state: job.state,
+      from: job.period.from,
+      to: job.period.to,
+      fromTime: job.period.fromTime,
+      toTime: job.period.toTime,
+      ...job.progress,
+      error: job.error,
+    },
+    job.state === "running" ? 202 : 200,
+  );
+}
+
 export default {
   async fetch(request) {
-    if (request.method !== "GET") {
+    const url = new URL(request.url);
+    const type = String(url.searchParams.get("type") || "emergency").toLowerCase();
+    if (request.method !== "GET" && !(request.method === "POST" && type === "avr")) {
       return json({ error: "Method not allowed" }, 405);
     }
 
@@ -76,8 +147,7 @@ export default {
     if (auth.error) return auth.error;
 
     try {
-      const url = new URL(request.url);
-      const type = String(url.searchParams.get("type") || "emergency").toLowerCase();
+      if (type === "avr") return await avrResponse(request,url.searchParams,auth.access.username);
       if (type !== "emergency") {
         return json({ error: "Этот тип Excel выгрузки пока не поддерживается" }, 400);
       }
