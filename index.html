@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#04070b" />
   <title>ПАО «Россети Ленэнерго» — Оперативный портал</title>
   <link rel="stylesheet" href="style.css?v=20261118-prepared-wo2" />
-  <link rel="stylesheet" href="pro.css?v=20261208-avr" />
+  <link rel="stylesheet" href="pro.css?v=20261208-cols" />
 </head>
 
 <body class="auth-pending">
@@ -2489,8 +2489,27 @@
           <div class="outage-export-controls">
             <label>С<input id="outageExportFrom" type="date" required /></label>
             <label>По<input id="outageExportTo" type="date" required /></label>
-            <button type="submit" id="outageExportDownload" class="outage-action">Скачать Excel</button>
           </div>
+          <fieldset class="outage-export-fieldset">
+            <legend>Столбцы листа «Отключения»</legend>
+            <div class="outage-export-checks" id="outageExportBasic"></div>
+          </fieldset>
+          <details class="outage-export-more">
+            <summary>Другие столбцы и дополнительные листы</summary>
+            <fieldset class="outage-export-fieldset">
+              <legend>Другие столбцы</legend>
+              <div class="outage-export-checks" id="outageExportExtra"></div>
+            </fieldset>
+            <fieldset class="outage-export-fieldset">
+              <legend>Дополнительные листы</legend>
+              <div class="outage-export-checks" id="outageExportSheets"></div>
+            </fieldset>
+            <div class="outage-export-presets">
+              <button type="button" class="outage-action" id="outageExportAll">Выбрать всё</button>
+              <button type="button" class="outage-action" id="outageExportReset">Вернуть базовый набор</button>
+            </div>
+          </details>
+          <button type="submit" id="outageExportDownload" class="outage-action">Скачать Excel</button>
           <p id="outageExportStatus" role="status"></p>
         </form>
       </details>
@@ -2570,7 +2589,8 @@
   </div>
 
   <script src="shared/outage-search.js?v=20261207"></script>
+  <script src="shared/outage-export.js?v=20261208-cols"></script>
   <script src="demo.js?v=20261208-avr"></script>
-  <script src="app.js?v=20261208-avr"></script>
+  <script src="app.js?v=20261208-cols"></script>
 </body>
 </html>

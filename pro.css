@@ -6608,7 +6608,16 @@ html body #woExportButton.is-loading {
 .outage-export-box summary { cursor: pointer; color: #b7deef; padding: .8rem 1rem; font-weight: 650; }
 .outage-export-box form { padding: 0 1rem 1rem; }
 .outage-export-box p { margin: 0 0 .75rem; font-size: .875rem; color: #bfcedb; }
-.outage-export-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: .75rem; align-items: end; }
+.outage-export-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: end; }
+.outage-export-fieldset { min-width: 0; border: 0; padding: 0; margin: 1rem 0 .4rem; }
+.outage-export-fieldset legend { font-weight: 650; color: #e2eaf2; margin-bottom: .35rem; padding: 0; }
+.outage-export-checks { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 14rem),1fr)); gap: .15rem .65rem; }
+.outage-export-checks label { display: flex; align-items: center; gap: .6rem; min-height: 42px; cursor: pointer; color: #cedae3; font-size: .94rem; }
+.outage-export-checks input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: #9bd5df; }
+.outage-export-box .outage-export-more { margin: .45rem 0 .95rem; border-block: 1px solid #344757; }
+.outage-export-box .outage-export-more summary { padding: .65rem 0; }
+.outage-export-presets { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 .85rem; }
+#outageExportDownload:disabled { opacity: .6; cursor: default; }
 #outageExportStatus:not(:empty) { margin: .75rem 0 0; }
 #outageExportStatus:empty { display: none; }
 @media (max-width: 600px) {

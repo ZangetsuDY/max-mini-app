@@ -14465,21 +14465,71 @@ function setOutageExportDates() {
   if (!to.value || to.value < min || to.value > max) to.value = max;
 }
 
-outageHistoryEl("outageExportForm").addEventListener("submit", async (event) => {
+const outageExportForm = outageHistoryEl("outageExportForm");
+const outageExportConfig = window.OutageArchiveExport;
+let outageExportBusy = false;
+
+function addOutageExportOption(group, name, option) {
+  const label = document.createElement("label");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.name = name;
+  input.value = option.id;
+  input.defaultChecked = Boolean(option.checked);
+  label.append(input, document.createTextNode(option.label));
+  outageHistoryEl(group).append(label);
+}
+
+for (const column of outageExportConfig.columns) {
+  addOutageExportOption(column.checked ? "outageExportBasic" : "outageExportExtra", "columns", column);
+}
+for (const sheet of outageExportConfig.sheets) addOutageExportOption("outageExportSheets", "sheets", sheet);
+
+function updateOutageExportButton() {
+  const empty = !outageExportForm.querySelector('input[name="columns"]:checked');
+  outageHistoryEl("outageExportDownload").disabled = empty || outageExportBusy;
+  return empty;
+}
+
+function outageOptionsChanged() {
+  const empty = updateOutageExportButton();
+  if (!outageExportBusy) outageHistoryEl("outageExportStatus").textContent = empty ? "Выберите хотя бы один столбец." : "";
+}
+
+outageExportForm.addEventListener("change", outageOptionsChanged);
+for (const [id, all] of [["outageExportAll", true], ["outageExportReset", false]]) {
+  outageHistoryEl(id).addEventListener("click", () => {
+    for (const input of outageExportForm.querySelectorAll('input[type="checkbox"]')) {
+      input.checked = all || input.defaultChecked;
+    }
+    outageOptionsChanged();
+  });
+}
+
+outageExportForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const button = outageHistoryEl("outageExportDownload");
   const status = outageHistoryEl("outageExportStatus");
-  if (button.disabled || !hasPanelAccess("monitoring")) return;
+  if (outageExportBusy || !hasPanelAccess("monitoring")) return;
+  if (updateOutageExportButton()) {
+    status.textContent = "Выберите хотя бы один столбец.";
+    return;
+  }
   const from = outageHistoryEl("outageExportFrom").value;
   const to = outageHistoryEl("outageExportTo").value;
   if (from > to) {
     status.textContent = "Дата начала должна быть раньше даты окончания или совпадать с ней.";
     return;
   }
-  button.disabled = true;
+  outageExportBusy = true;
+  updateOutageExportButton();
   status.textContent = "Формируем книгу…";
   try {
-    const params = new URLSearchParams({ archive: "1", format: "xlsx", from, to });
+    const selected = new FormData(outageExportForm);
+    const params = new URLSearchParams({
+      archive: "1", format: "xlsx", from, to,
+      columns: selected.getAll("columns").join(","),
+      sheets: selected.getAll("sheets").join(",")
+    });
     const response = await fetch(`${API_OUTAGES}?${params}`, {
       credentials: "include", cache: "no-store", headers: { ...getSessionHeaders(), "X-Max-Init-Data": getMaxInitData() }
     });
@@ -14496,7 +14546,8 @@ outageHistoryEl("outageExportForm").addEventListener("submit", async (event) => 
   } catch (error) {
     status.textContent = error.message || "Не удалось скачать Excel.";
   } finally {
-    button.disabled = false;
+    outageExportBusy = false;
+    if (updateOutageExportButton()) status.textContent = "Выберите хотя бы один столбец.";
   }
 });
 

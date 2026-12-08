@@ -177,6 +177,9 @@ test("Архив и карточка доступны читателю мони�
   assert.equal((await router.fetch(new Request(xlsx))).status, 401);
   assert.equal((await router.fetch(new Request(xlsx, { headers: { "X-App-Session": headers["X-App-Session"] } }))).status, 401);
   assert.equal((await router.fetch(new Request(path + "&format=xlsx&from=bad&to=bad", { headers }))).status, 400);
+  for (const selection of ["&columns=", "&columns=unknown", "&columns=id&sheets=unknown"]) {
+    assert.equal((await router.fetch(new Request(xlsx + selection, { headers }))).status, 400);
+  }
   const download = await router.fetch(new Request(xlsx + "&q=несуществующий&kind=planned&page=2", { headers }));
   assert.equal(download.status, 200);
   assert.match(download.headers.get("content-disposition"),/attachment/);

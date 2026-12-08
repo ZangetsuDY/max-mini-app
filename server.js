@@ -39,6 +39,7 @@ const STATIC_FILES = new Map([
   ["/app.js", "app.js"],
   ["/demo.js", "demo.js"],
   ["/shared/outage-search.js", "shared/outage-search.js"],
+  ["/shared/outage-export.js", "shared/outage-export.js"],
   ["/style.css", "style.css"],
   ["/pro.css", "pro.css"]
 ]);

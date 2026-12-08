@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import exportConfig from "../shared/outage-export.js";
 import { inflateRawSync } from "node:zlib";
 import { outageExportPeriod } from "../lib/outage-history.js";
-import { summarizeOutagePeriod, buildOutageHistoryWorkbook } from "../lib/outage-history-workbook.js";
+import { summarizeOutagePeriod, buildOutageHistoryWorkbook, outageWorkbookOptions } from "../lib/outage-history-workbook.js";
 
 const now = Date.parse("2026-12-07T21:30:00Z");
 const period = outageExportPeriod("2026-12-05", "2026-12-06", now);
@@ -49,8 +50,8 @@ test("За период учтены переходящие, повторные 
   assert.equal(oldest.events.length,1);
 });
 
-test("Сжатый Excel содержит четыре оформленных листа, числовые даты, поля и изменения", () => {
-  const zip = buildOutageHistoryWorkbook(data), parts = new Map();
+function partsOf(zip) {
+  const parts = new Map();
   let i = 0;
   while (zip.readUInt32LE(i) === 0x04034b50) {
     const size = zip.readUInt32LE(i+18), nameLen = zip.readUInt16LE(i+26);
@@ -59,11 +60,54 @@ test("Сжатый Excel содержит четыре оформленных л
     parts.set(zip.toString("utf8",i+30,i+30+nameLen),inflateRawSync(zip.subarray(start,start+size)).toString());
     i = start+size;
   }
+  return parts;
+}
+
+test("При выборе всех параметров доступны четыре листа, числовые даты и история изменений", () => {
+  const params = new URLSearchParams({
+    columns: exportConfig.columns.map(c => c.id).join(","),
+    sheets: exportConfig.sheets.map(s => s.id).join(",")
+  });
+  const parts = partsOf(buildOutageHistoryWorkbook(data, outageWorkbookOptions(params)));
   for (const name of ["Сводка","По дням","Отключения","Хронология"]) assert.ok(parts.get("xl/workbook.xml").includes(name));
-  const registry = parts.get("xl/worksheets/sheet3.xml"), timeline = parts.get("xl/worksheets/sheet4.xml");
+  const registry = parts.get("xl/worksheets/sheet1.xml"), timeline = parts.get("xl/worksheets/sheet4.xml");
   assert.match(registry,/0018/); assert.match(registry,/Вторая/); assert.match(registry,/Плановая/); assert.match(registry,/Район/);
   assert.doesNotMatch(timeline,/Вне периода|Будущая правка/); assert.match(timeline,/Старая/); assert.match(timeline,/Новая/);
   assert.match(timeline,/autoFilter/); assert.match(timeline,/state="frozen"/);
-  assert.match(parts.get("xl/worksheets/sheet2.xml"),/<conditionalFormatting /);
+  assert.match(parts.get("xl/worksheets/sheet3.xml"),/<conditionalFormatting /);
   assert.match(parts.get("xl/styles.xml"),/dd.mm.yyyy hh:mm:ss/);
+});
+
+
+test("Базовый Excel содержит один лист и ровно четыре столбца из выбранного периода", () => {
+  const sources = [{ source:"Учебный РЭС", createdAt:"05.12.2026 07:45", equipment:"ВЛ-1", energyObject:"ПС 2",
+    disconnectedObjects:["ТП-1","ТП-2"], createdBy:"Скрытый автор", extraFields:[["Наименование","Линия 1"]] }];
+  const item = {id:"0001",kind:"emergency",events:[{at:period.start,type:"appeared",state:{sources}}]};
+  function registry() {
+    const parts = partsOf(buildOutageHistoryWorkbook({...data,items:[item]}));
+    assert.deepEqual([...parts.keys()].filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k)),["xl/worksheets/sheet1.xml"]);
+    return parts.get("xl/worksheets/sheet1.xml");
+  }
+  const xml = registry();
+  const header = xml.match(/<row r="5"[^>]*>(.*?)<\/row>/s)[1];
+  assert.deepEqual([...header.matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map(m=>m[1]),
+    ["Номер отключения","Наименование","Время создания","Обесточенные объекты"]);
+  assert.match(xml,/A5:D6/);
+  assert.match(xml,/>0001</); assert.match(xml,/>Линия 1</); assert.match(xml,/>ТП-1, ТП-2</);
+  const number = xml.match(/<c r="C6"[^>]*><v>([^<]+)<\/v>/)[1];
+  assert.ok(Math.abs(Number(number)-(Date.UTC(2026,11,5,7,45)/86400000+25569))<1e-8);
+  assert.doesNotMatch(xml,/Скрытый автор|Учебный РЭС|ПС 2|ВЛ-1/);
+  sources[0].extraFields = []; assert.match(registry(),/>ВЛ-1</);
+  sources[0].equipment = "—"; assert.match(registry(),/>ПС 2</);
+  sources[0].createdAt = ""; assert.match(registry(),/<c r="C6" s="\d+"\/>/);
+});
+
+test("Можно выбрать один столбец и независимые листы, пустой или неизвестный выбор отклоняется", () => {
+  const options = q => outageWorkbookOptions(new URLSearchParams(q));
+  const parts = partsOf(buildOutageHistoryWorkbook(data, options("columns=appeals,appeals&sheets=daily")));
+  assert.ok(parts.get("xl/workbook.xml").includes('name="По дням"'));
+  assert.doesNotMatch(parts.get("xl/workbook.xml"),/Хронология|Сводка/);
+  const registry = parts.get("xl/worksheets/sheet1.xml");
+  assert.match(registry,/autoFilter ref="A5:A7"/); assert.doesNotMatch(registry,/mergeCell ref="A1:A1"|r="B6"|>0018</);
+  for (const q of ["columns=","columns=id,wrong","columns=id&sheets=wrong"]) assert.throws(()=>options(q));
 });

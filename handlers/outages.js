@@ -147,8 +147,14 @@ export default {
         if (url.searchParams.get("format") === "xlsx") {
           const period = outageExportPeriod(url.searchParams.get("from"), url.searchParams.get("to"));
           if (!period) return json({ error: "Выберите даты по порядку в пределах последних 45 календарных дней по Москве." }, 400);
-          const { buildOutageHistoryWorkbook } = await import("../lib/outage-history-workbook.js");
-          const workbook = buildOutageHistoryWorkbook(await getOutagePeriodData(period));
+          const { buildOutageHistoryWorkbook, outageWorkbookOptions } = await import("../lib/outage-history-workbook.js");
+          let options;
+          try {
+            options = outageWorkbookOptions(url.searchParams);
+          } catch (error) {
+            return json({ error: error.message }, 400);
+          }
+          const workbook = buildOutageHistoryWorkbook(await getOutagePeriodData(period), options);
           const name = `Архив_отключений_${period.from}_${period.to}.xlsx`;
           return new Response(workbook, { headers: {
             "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
