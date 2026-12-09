@@ -634,6 +634,15 @@
     if (path === "me") return isLoggedIn() ? [200, { authenticated: true, user: DEMO_USER }] : [401, { authenticated: false }];
     if (!isLoggedIn()) return [401, { error: "Требуется авторизация" }];
 
+    if (path === "admin/request-buffer") {
+      const key = "demo-request-buffer";
+      let config = JSON.parse(sessionStorage.getItem(key) || '{"enabled":false,"recipient":"","chatId":""}');
+      if (method === "POST" && body?.action === "save") {
+        config = { enabled: !!body.enabled, recipient: body.recipient, chatId: body.chatId };
+        sessionStorage.setItem(key, JSON.stringify(config));
+      }
+      return [200, {config, demo:true, smtp:{ready:false, missing:[]}, checkedAt:0, scanError:"", page:0, pages:1, items:[]}];
+    }
     if (params.get("type") === "avr" && path === "excel-exports") {
       return [400, { error: "Для формирования отчёта из чата откройте рабочую миниаппу MAX." }];
     }

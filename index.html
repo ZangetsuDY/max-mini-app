@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#04070b" />
   <title>ПАО «Россети Ленэнерго» — Оперативный портал</title>
   <link rel="stylesheet" href="style.css?v=20261118-prepared-wo2" />
-  <link rel="stylesheet" href="pro.css?v=20261208-cols" />
+  <link rel="stylesheet" href="pro.css?v=20261209-buffer" />
 </head>
 
 <body class="auth-pending">
@@ -2236,6 +2236,23 @@
         <div id="dispatcherWorkordersConfigList" class="dispatcher-config-list"></div>
       </article>
 
+      <article id="requestBufferPanel" class="admin-panel" hidden>
+        <div class="admin-panel-heading"><div><h2>Буфер заявок</h2></div></div>
+        <p>Для каждой новой заявки СК-11 из выбранного чата на почту приходит отдельная карточка Excel.</p>
+        <form id="requestBufferForm" class="avr-controls">
+          <label>ID чата MAX<input id="bufferChat" type="text" maxlength="20" placeholder="Например, -123456789" autocomplete="off"></label>
+          <label>Почта получателя<input id="bufferRecipient" type="email" maxlength="254" placeholder="name@example.ru" autocomplete="off"></label>
+          <label class="buffer-toggle"><input id="bufferEnabled" type="checkbox"> Включить отправку</label>
+          <button type="submit" class="primary-action" disabled>Сохранить</button>
+        </form>
+        <p id="bufferFeedback" class="avr-status" role="status"></p>
+        <p id="bufferHealth" class="buffer-health"></p>
+        <div class="buffer-journal-heading"><h3>Журнал отправки</h3><button type="button" class="secondary-action" id="bufferRefresh">Обновить</button></div>
+        <ul id="bufferItems" aria-label="Заявки"></ul>
+        <div id="bufferPages" hidden><button type="button" class="secondary-action" id="bufferPrev">Назад</button>
+          <span id="bufferPage"></span><button type="button" class="secondary-action" id="bufferNext">Далее</button></div>
+      </article>
+
       <article id="avrChatPanel" class="admin-panel" hidden>
         <div class="admin-panel-heading"><div><h2>Отчеты АВР ЛЭ</h2></div></div>
         <p>Укажите чат MAX с почасовыми Excel-файлами АВР. Боту миниаппы нужен доступ к сообщениям и вложениям этого чата.</p>
@@ -2590,7 +2607,7 @@
 
   <script src="shared/outage-search.js?v=20261207"></script>
   <script src="shared/outage-export.js?v=20261208-cols"></script>
-  <script src="demo.js?v=20261208-avr"></script>
-  <script src="app.js?v=20261208-cols"></script>
+  <script src="demo.js?v=20261209-buffer"></script>
+  <script src="app.js?v=20261209-buffer"></script>
 </body>
 </html>

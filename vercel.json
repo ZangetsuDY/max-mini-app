@@ -35,6 +35,10 @@
       "destination": "/api/router?route=system"
     },
     {
+      "source": "/api/admin/request-buffer",
+      "destination": "/api/router?route=admin/request-buffer"
+    },
+    {
       "source": "/api/admin/dashboard",
       "destination": "/api/router?route=admin/dashboard"
     },

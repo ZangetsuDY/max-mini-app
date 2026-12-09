@@ -7209,6 +7209,7 @@ function renderAdminDashboard(
       !Boolean(payload.canManageRoles);
   }
 
+  document.getElementById("requestBufferPanel").hidden = !payload.canManageRoles;
   document.getElementById("avrChatPanel").hidden = !payload.canManageRoles;
   if (payload.canManageRoles) loadAvrChatSetting();
   renderAdminNavigation();
@@ -13789,6 +13790,7 @@ branchAdminEls.save?.addEventListener("click", async () => {
 
 const adminSections = [
   ["system", "Система", [["Состояние системы", ".system-control-panel"]]],
+  ["buffer", "Буфер заявок", [["Почта и журнал", "#requestBufferPanel", true]]],
   [
     "people",
     "Пользователи",
@@ -14825,3 +14827,91 @@ avrEl("avrDownload").addEventListener("click", async () => {
   }
 });
 
+
+// Буфер заявок — настройки и журнал видны только разработчику.
+(function setupRequestBuffer() {
+  const el = id => document.getElementById(id);
+  const form = el("requestBufferForm"), save = form.querySelector('button[type="submit"]');
+  const chat = el("bufferChat"), recipient = el("bufferRecipient"), enabled = el("bufferEnabled");
+  const feedback = el("bufferFeedback");
+  const labels = { queued: "В очереди", waiting: "Ожидает повтора", sending: "Отправляется",
+    sent: "Принято почтой", error: "Ошибка", uncertain: "Требует проверки" };
+  const time = ms => new Date(ms).toLocaleString("ru-RU", {timeZone:"Europe/Moscow", dateStyle:"short", timeStyle:"medium"});
+  let page = 0, owner = "", dirty = false, ticket = 0, writing = false;
+  function active() { return currentView === "admin" && adminGroup === "buffer" && currentUser?.isDeveloper; }
+  function node(tag, value) { const n = document.createElement(tag); n.textContent = value; return n; }
+  function render(data) {
+    if (!dirty) {
+      chat.value = data.config.chatId; recipient.value = data.config.recipient; enabled.checked = data.config.enabled;
+    }
+    const health = [data.config.enabled ? "Рассылка включена." : "Рассылка выключена."];
+    if (data.demo) health.push("Демонстрационный режим. Отправка доступна в рабочей миниаппе.");
+    else if (!data.smtp.ready) health.push("Для отправки укажите в Timeweb: " + data.smtp.missing.join(", ") + ".");
+    if (data.checkedAt) health.push("Проверка чата: " + time(data.checkedAt) + " МСК.");
+    if (data.scanError) health.push("Ошибка чтения чата: " + data.scanError);
+    el("bufferHealth").textContent = health.join("\n");
+    const list = el("bufferItems");
+    list.replaceChildren();
+    for (const item of data.items) {
+      const li = node("li", ""), badge = node("span", labels[item.status] || item.status);
+      badge.className = "buffer-badge"; badge.dataset.state = item.status;
+      li.append(node("strong", "Заявка № " + item.number), badge, node("small", item.recipient),
+        node("small", "В чате " + time(item.at) + " · " + (item.status === "sent" ? "Принято " : "Обновлено ") + time(item.updatedAt) + " МСК"));
+      if (item.error) li.append(node("p", item.error));
+      if (item.status === "waiting") li.append(node("small", "Следующая попытка " + time(item.nextAt) + " МСК"));
+      if (["error", "uncertain", "waiting"].includes(item.status)) {
+        const retry = node("button", "Повторить отправку");
+        retry.type = "button"; retry.className = "secondary-action"; retry.disabled = !data.config.enabled;
+        retry.onclick = () => {
+          if (item.status === "uncertain" && !window.confirm("Почта могла принять предыдущее письмо. Отправить его повторно?")) return;
+          load({action:"retry", id:item.id});
+        };
+        li.append(retry);
+      }
+      list.append(li);
+    }
+    if (!data.items.length) list.append(node("li", "Заявок пока нет. Здесь появятся новые заявки после включения рассылки."));
+    page = data.page;
+    el("bufferPages").hidden = data.pages < 2;
+    el("bufferPage").textContent = (page + 1) + " из " + data.pages;
+    el("bufferPrev").disabled = page === 0;
+    el("bufferNext").disabled = page + 1 >= data.pages;
+  }
+  async function load(action) {
+    if (!active() || writing) return;
+    const user = currentUser.username;
+    if (owner !== user) {
+      owner = user; dirty = false; page = 0; form.reset(); feedback.textContent = "";
+      el("bufferItems").replaceChildren(); el("bufferHealth").textContent = "";
+    }
+    const version = ++ticket;
+    if (action) { writing = true; Array.from(form.elements).forEach(n => n.disabled = true); }
+    try {
+      const reply = await fetch("/api/admin/request-buffer?page=" + page, {
+        method: action ? "POST" : "GET", headers: { ...getSessionHeaders(), "Content-Type":"application/json" },
+        cache:"no-store", ...(action && { body: JSON.stringify(action) }),
+      });
+      const data = await reply.json();
+      if (version !== ticket || currentUser?.username !== user) return;
+      if (!reply.ok) throw new Error(data.error || "Не удалось загрузить журнал.");
+      if (action?.action === "save") { dirty = false; feedback.textContent = "Настройки сохранены."; }
+      if (action?.action === "retry") feedback.textContent = "Заявка снова в очереди.";
+      render(data);
+    } catch (error) {
+      if (version === ticket && currentUser?.username === user) feedback.textContent = error.message;
+    } finally {
+      if (action) { writing = false; Array.from(form.elements).forEach(n => n.disabled = false); }
+      save.disabled = !dirty;
+    }
+  }
+  form.oninput = () => { dirty = true; save.disabled = false; feedback.textContent = "Есть несохранённые изменения."; };
+  form.onsubmit = event => {
+    event.preventDefault();
+    load({ action:"save", enabled:enabled.checked, chatId:chat.value.trim(), recipient:recipient.value.trim() });
+  };
+  el("bufferRefresh").onclick = () => load();
+  el("bufferPrev").onclick = () => { page--; load(); };
+  el("bufferNext").onclick = () => { page++; load(); };
+  el("control-tab-buffer").addEventListener("click", () => load());
+  setInterval(() => { if (!document.hidden && active()) load(); }, 15000);
+})();

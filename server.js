@@ -765,6 +765,10 @@ async function startStorage() {
     log(`Архив НДР: загружен за ${Math.round((Date.now() - startedAt) / 1000)} с, ключей ${localStoreInfo().archiveKeys}`);
   }
   logResources("хранилище загружено");
+  const { pollRequestBuffer } = await import("./lib/request-buffer.js");
+  const pollRequests = () => pollRequestBuffer().catch(error => log("Буфер заявок: ошибка обработки", error.message));
+  pollRequests();
+  setInterval(pollRequests, 60000).unref();
   startWorkordersArchiveCollector();
   const { collectOutageHistory } = await import("./lib/outage-history.js");
   const collectOutages = () => collectOutageHistory().catch((error) =>

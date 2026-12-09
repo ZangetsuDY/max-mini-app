@@ -13,6 +13,7 @@ import heartbeat from "../handlers/heartbeat.js";
 import system from "../handlers/system.js";
 import branchChats from "../handlers/branch-chats.js";
 
+import adminRequestBuffer from "../handlers/admin/request-buffer.js";
 import adminDashboard from "../handlers/admin/dashboard.js";
 import adminSystem from "../handlers/admin/system.js";
 import adminAccess from "../handlers/admin/access.js";
@@ -44,6 +45,7 @@ const ROUTES = new Map([
   ["heartbeat", heartbeat],
   ["system", system],
   ["branch-chats", branchChats],
+  ["admin/request-buffer", adminRequestBuffer],
   ["admin/dashboard", adminDashboard],
   ["admin/system", adminSystem],
   ["admin/access", adminAccess],
